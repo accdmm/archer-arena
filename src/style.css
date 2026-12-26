@@ -6,6 +6,7 @@ html,
 body {
   margin: 0;
   padding: 0;
+  width: 100%;
   height: 100%;
   background: #0d1117;
   overflow: hidden;
@@ -22,31 +23,45 @@ body {
     -apple-system, sans-serif;
 }
 
+/* Fixed-size stage; stageController.ts sets translate/rotate/scale to fit the viewport. */
 #app {
-  width: 100%;
-  height: 100%;
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 1600px;
+  height: 900px;
+  transform-origin: 0 0;
+  will-change: transform;
+  touch-action: none;
 }
 
 #app canvas {
   display: block;
+  width: 1600px;
+  height: 900px;
   touch-action: none;
 }
 
-#rotate-hint {
-  display: none;
+/* Shown briefly on portrait touch screens (game is rotated 90° there). */
+#rotate-toast {
   position: fixed;
-  inset: 0;
-  z-index: 10;
-  align-items: center;
-  justify-content: center;
-  background: #0d1117;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  padding: 8px 18px;
+  border-radius: 999px;
+  background: rgba(13, 17, 23, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.14);
   color: #e6edf3;
-  font-size: 20px;
-  letter-spacing: 2px;
+  font-size: 15px;
+  letter-spacing: 1px;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 1;
+  transition: opacity 0.4s ease;
 }
 
-@media (orientation: portrait) and (pointer: coarse) {
-  #rotate-hint {
-    display: flex;
-  }
+#rotate-toast.hidden {
+  opacity: 0;
 }

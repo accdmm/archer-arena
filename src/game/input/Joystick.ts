@@ -1,4 +1,5 @@
 import type Phaser from 'phaser';
+import { onInput, type InputPoint } from './domInput';
 
 export const JOYSTICK_BASE_X = 172;
 export const JOYSTICK_BASE_Y = 712;
@@ -26,10 +27,11 @@ export class Joystick {
 
   constructor(scene: Phaser.Scene) {
     this.g = scene.add.graphics().setDepth(40);
-    scene.input.on('pointerdown', this.onDown, this);
-    scene.input.on('pointermove', this.onMove, this);
-    scene.input.on('pointerup', this.onUp, this);
-    scene.input.on('pointerupoutside', this.onUp, this);
+    onInput(scene, (phase, p) => {
+      if (phase === 'down') this.onDown(p);
+      else if (phase === 'move') this.onMove(p);
+      else this.onUp(p);
+    });
   }
 
   setEnabled(v: boolean): void {
@@ -82,27 +84,27 @@ export class Joystick {
     this.knobY = JOYSTICK_BASE_Y;
   }
 
-  private onDown(pointer: Phaser.Input.Pointer): void {
+  private onDown(p: InputPoint): void {
     if (!this.enabled || this.pointerId !== null) return;
-    if (pointer.x > ZONE_MAX_X || pointer.y < ZONE_MIN_Y) return;
-    this.pointerId = pointer.id;
+    if (p.x > ZONE_MAX_X || p.y < ZONE_MIN_Y) return;
+    this.pointerId = p.id;
     this.active = true;
-    this.updateFromPointer(pointer);
+    this.updateFromPoint(p);
   }
 
-  private onMove(pointer: Phaser.Input.Pointer): void {
-    if (pointer.id !== this.pointerId) return;
-    this.updateFromPointer(pointer);
+  private onMove(p: InputPoint): void {
+    if (p.id !== this.pointerId) return;
+    this.updateFromPoint(p);
   }
 
-  private onUp(pointer: Phaser.Input.Pointer): void {
-    if (pointer.id !== this.pointerId) return;
+  private onUp(p: InputPoint): void {
+    if (p.id !== this.pointerId) return;
     this.release();
   }
 
-  private updateFromPointer(pointer: Phaser.Input.Pointer): void {
-    let dx = pointer.x - JOYSTICK_BASE_X;
-    let dy = pointer.y - JOYSTICK_BASE_Y;
+  private updateFromPoint(p: InputPoint): void {
+    let dx = p.x - JOYSTICK_BASE_X;
+    let dy = p.y - JOYSTICK_BASE_Y;
     const dist = Math.hypot(dx, dy);
     if (dist > MAX_TRAVEL) {
       dx = (dx / dist) * MAX_TRAVEL;

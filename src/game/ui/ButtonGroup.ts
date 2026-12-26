@@ -1,4 +1,5 @@
 import type Phaser from 'phaser';
+import { onInput, type InputPoint } from '../input/domInput';
 import type { Button } from './Button';
 
 export interface ButtonLayer {
@@ -7,20 +8,21 @@ export interface ButtonLayer {
 }
 
 /**
- * Routes pointer events to the topmost visible layer of buttons.
+ * Routes pointer input to the topmost visible layer of buttons.
  * A layer is "visible" while any of its buttons is visible, so a modal overlay
  * (upgrade cards, pause menu) blocks buttons underneath it.
  */
 export class ButtonGroup {
   private readonly layers: ButtonLayer[] = [];
   private hovered: Button | null = null;
-  private pressed: Button | null = null;
+  private pressed: { id: number; button: Button } | null = null;
 
   constructor(scene: Phaser.Scene) {
-    scene.input.on('pointerdown', this.onDown, this);
-    scene.input.on('pointermove', this.onMove, this);
-    scene.input.on('pointerup', this.onUp, this);
-    scene.input.on('pointerupoutside', this.onUp, this);
+    onInput(scene, (phase, p) => {
+      if (phase === 'down') this.onDown(p);
+      else if (phase === 'move') this.onMove(p);
+      else this.onUp(p);
+    });
   }
 
   addLayer(buttons: Button[]): ButtonLayer {
@@ -50,26 +52,26 @@ export class ButtonGroup {
     return null;
   }
 
-  private onDown(pointer: Phaser.Input.Pointer): void {
-    const b = this.hitTest(pointer.x, pointer.y);
-    if (!b) return;
-    this.pressed = b;
+  private onDown(p: InputPoint): void {
+    const b = this.hitTest(p.x, p.y);
+    if (!b || this.pressed) return;
+    this.pressed = { id: p.id, button: b };
     b.setPressed(true);
   }
 
-  private onMove(pointer: Phaser.Input.Pointer): void {
-    const b = this.hitTest(pointer.x, pointer.y);
+  private onMove(p: InputPoint): void {
+    const b = this.hitTest(p.x, p.y);
     if (this.hovered === b) return;
     this.hovered?.setHover(false);
     this.hovered = b;
     b?.setHover(true);
   }
 
-  private onUp(pointer: Phaser.Input.Pointer): void {
+  private onUp(p: InputPoint): void {
     const pressed = this.pressed;
+    if (!pressed || pressed.id !== p.id) return;
     this.pressed = null;
-    if (!pressed) return;
-    pressed.setPressed(false);
-    if (pressed.contains(pointer.x, pointer.y)) pressed.onClick();
+    pressed.button.setPressed(false);
+    if (pressed.button.contains(p.x, p.y)) pressed.button.onClick();
   }
 }
