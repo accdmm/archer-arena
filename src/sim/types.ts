@@ -53,42 +53,13 @@ export interface ArcherStats {
   killHeal: number;
 }
 
-/** Cosmetic look: a 一二 / 布布 species plus a hat and an accessory. */
+/** Cosmetic look: a 一二 / 布布 sticker variant (pure appearance, no stats). */
 export type Species = 'yier' | 'bubu';
-
-export type HatId =
-  | 'none'
-  | 'topHat'
-  | 'partyHat'
-  | 'strawHat'
-  | 'mushroomCap'
-  | 'bow'
-  | 'bunnyEars'
-  | 'catEars'
-  | 'beanie'
-  | 'gradCap'
-  | 'cowboyHat'
-  | 'flowerCrown';
-
-export type AccessoryId =
-  | 'none'
-  | 'glasses'
-  | 'sunglasses'
-  | 'scarf'
-  | 'flower'
-  | 'headphones'
-  | 'mask'
-  | 'bowTie'
-  | 'eyepatch'
-  | 'bandaid'
-  | 'monocle'
-  | 'starHairpin'
-  | 'wings';
 
 export interface ArcherLook {
   species: Species;
-  hat: HatId;
-  accessory: AccessoryId;
+  /** Index into that species' sticker set (0 .. VARIANT_COUNTS[species] - 1). */
+  variant: number;
 }
 
 export type BotMode = 'seek' | 'fight' | 'flee' | 'heal' | 'evade';
@@ -143,7 +114,7 @@ export interface Archer {
   shield: number;
   /** Seconds accumulated toward the next shield layer. */
   shieldTimer: number;
-  /** Cosmetic species + hat + accessory, rolled from the match seed. */
+  /** Cosmetic species + sticker variant, rolled from the match seed. */
   look: ArcherLook;
 }
 

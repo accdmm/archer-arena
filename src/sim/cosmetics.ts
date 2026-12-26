@@ -1,48 +1,20 @@
 import type { Rng } from './rng';
-import type { AccessoryId, ArcherLook, HatId, Species } from './types';
+import type { ArcherLook, Species } from './types';
 
 export const SPECIES_IDS: readonly Species[] = ['yier', 'bubu'];
 
-export const HAT_IDS: readonly HatId[] = [
-  'none',
-  'topHat',
-  'partyHat',
-  'strawHat',
-  'mushroomCap',
-  'bow',
-  'bunnyEars',
-  'catEars',
-  'beanie',
-  'gradCap',
-  'cowboyHat',
-  'flowerCrown',
-];
+/** Number of sticker variants per species (assets live in public/characters/<species>_<n>.png). */
+export const VARIANT_COUNTS: Record<Species, number> = {
+  yier: 8,
+  bubu: 5,
+};
 
-export const ACCESSORY_IDS: readonly AccessoryId[] = [
-  'none',
-  'glasses',
-  'sunglasses',
-  'scarf',
-  'flower',
-  'headphones',
-  'mask',
-  'bowTie',
-  'eyepatch',
-  'bandaid',
-  'monocle',
-  'starHairpin',
-  'wings',
-];
-
-/** Rolls a random cosmetic look (species, hat, accessory) from the match rng. */
+/** Rolls a random cosmetic look (species + sticker variant) from the match rng. */
 export function rollLook(rng: Rng): ArcherLook {
-  return {
-    species: SPECIES_IDS[Math.floor(rng() * SPECIES_IDS.length)],
-    hat: HAT_IDS[Math.floor(rng() * HAT_IDS.length)],
-    accessory: ACCESSORY_IDS[Math.floor(rng() * ACCESSORY_IDS.length)],
-  };
+  const species = SPECIES_IDS[Math.floor(rng() * SPECIES_IDS.length)];
+  return { species, variant: Math.floor(rng() * VARIANT_COUNTS[species]) };
 }
 
-export function defaultLook(species: Species = 'yier'): ArcherLook {
-  return { species, hat: 'none', accessory: 'none' };
+export function defaultLook(species: Species = 'yier', variant = 0): ArcherLook {
+  return { species, variant };
 }

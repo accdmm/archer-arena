@@ -9,7 +9,7 @@ import {
   DIFFICULTY_TEXT_COLOR,
 } from '../labels';
 import { COLORS, UI } from '../palette';
-import { drawArcher } from '../render/archerSprite';
+import { CHARACTER_ORIGIN_Y, characterTextureKey, preloadCharacterSprites } from '../render/archerSprite';
 import { BLOCK_STYLES, drawBlock } from '../render/blocks';
 import { loadHighScores } from '../storage';
 import { Button, type ButtonLine } from '../ui/Button';
@@ -23,6 +23,10 @@ const CARD_Y = 336;
 export class MenuScene extends Phaser.Scene {
   constructor() {
     super('Menu');
+  }
+
+  preload(): void {
+    preloadCharacterSprites(this);
   }
 
   create(): void {
@@ -160,14 +164,25 @@ export class MenuScene extends Phaser.Scene {
     g.fillRoundedRect(hx - 5.2, hy - 1.8, 10.4, 3.6, 1.6);
     g.fillRoundedRect(hx - 1.8, hy - 5.2, 3.6, 10.4, 1.6);
 
-    drawArcher(g, 236, 136, 0.12, true, {
-      scale: 2.6,
-      outline: true,
-      look: { species: 'yier', hat: 'bunnyEars', accessory: 'glasses' },
-    });
-    drawArcher(g, 1364, 136, Math.PI - 0.12, false, {
-      scale: 2.6,
-      look: { species: 'bubu', hat: 'topHat', accessory: 'scarf' },
-    });
+    // Mascots: one 一二 on the left, one 布布 on the right, as real sticker sprites.
+    const mascotScale = 1.5;
+    const mascotFeetY = 238;
+    const shadow = (x: number, w: number): void => {
+      g.fillStyle(0x2a1c0c, 0.22);
+      g.fillEllipse(x, mascotFeetY, w, 24);
+    };
+    shadow(236, 130);
+    shadow(1364, 130);
+    this.add
+      .image(236, mascotFeetY, characterTextureKey({ species: 'yier', variant: 1 }))
+      .setOrigin(0.5, CHARACTER_ORIGIN_Y)
+      .setScale(mascotScale)
+      .setDepth(1);
+    this.add
+      .image(1364, mascotFeetY, characterTextureKey({ species: 'bubu', variant: 0 }))
+      .setOrigin(0.5, CHARACTER_ORIGIN_Y)
+      .setScale(mascotScale)
+      .setFlipX(true)
+      .setDepth(1);
   }
 }

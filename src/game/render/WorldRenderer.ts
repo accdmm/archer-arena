@@ -1,10 +1,16 @@
-import type Phaser from 'phaser';
+import Phaser from 'phaser';
 import { ARENA_H, ARENA_W, ARCHER_RADIUS } from '../../sim/config';
 import { getRanking } from '../../sim/match';
 import type { MatchState, SimEvent } from '../../sim/types';
 import { GAME_H, GAME_W } from '../stage';
 import { COLORS, UI } from '../palette';
-import { drawArcher } from './archerSprite';
+import {
+  CHARACTER_FEET_OFFSET,
+  CHARACTER_ORIGIN_Y,
+  CHARACTER_TEXTURE_SIZE,
+  CHARACTER_WORLD_SIZE,
+  characterTextureKey,
+} from './archerSprite';
 import { blockStyleFor, drawBlock } from './blocks';
 import { cameraClampBounds, clampCamera, type CameraBounds } from './camera';
 
@@ -24,6 +30,12 @@ const HP_SEGMENTS = 5;
 const HP_BAR_W = 60;
 const HP_BAR_H = 10;
 const HP_BAR_GAP = 2.5;
+/** HP bar sits this far above the archer's collision centre (above the sprite's head). */
+const HP_BAR_OFFSET_Y = 78;
+/** Rings (protection / shield) circle the sprite body, slightly above the feet. */
+const RING_OFFSET_Y = -8;
+const RING_BASE_RADIUS = 46;
+const SPRITE_BASE_SCALE = CHARACTER_WORLD_SIZE / CHARACTER_TEXTURE_SIZE;
 
 interface Ring {
   x: number;
@@ -59,22 +71,30 @@ interface Floater {
 const FLOATER_LIFE = 0.9;
 const FLOATER_RISE = 36; // world units / s
 
+/** 0 = normal, 1 = hit flash (white silhouette), 2 = slowed (frost tint). */
+type SpriteMode = 0 | 1 | 2;
+
 function clamp(v: number, lo: number, hi: number): number {
   return v < lo ? lo : v > hi ? hi : v;
 }
 
 /**
  * Draws one MatchState inside a zoomed, player-following world container:
- * static ground + 3D blocks once, everything that moves into a single Graphics
- * cleared per frame. Purely visual; owns no sim state.
+ * static ground + 3D blocks once; each frame the low Graphics layer (orbs, rings,
+ * particles, shadows) is drawn under the character sticker images, and the high
+ * Graphics layer (HP bars, crowns, bows, arrows) plus name labels on top.
+ * Purely visual; owns no sim state.
  */
 export class WorldRenderer {
   private readonly scene: Phaser.Scene;
   private readonly state: MatchState;
   private readonly playerId: number;
   private readonly container: Phaser.GameObjects.Container;
-  private readonly dyn: Phaser.GameObjects.Graphics;
+  private readonly dynLow: Phaser.GameObjects.Graphics;
+  private readonly dynHigh: Phaser.GameObjects.Graphics;
   private readonly nameTexts = new Map<number, Phaser.GameObjects.Text>();
+  private readonly sprites = new Map<number, Phaser.GameObjects.Image>();
+  private readonly spriteModes = new Map<number, SpriteMode>();
   private readonly camBounds: CameraBounds = cameraClampBounds(
     ARENA_W,
     ARENA_H,
@@ -107,8 +127,21 @@ export class WorldRenderer {
 
     const bg = scene.add.graphics();
     this.drawStatic(bg);
-    this.dyn = scene.add.graphics();
-    this.container.add([bg, this.dyn]);
+    this.dynLow = scene.add.graphics();
+    this.container.add([bg, this.dynLow]);
+
+    // Character sticker images sit between the low and high Graphics layers.
+    for (const a of state.archers) {
+      const img = scene.add.image(0, 0, characterTextureKey(a.look));
+      img.setOrigin(0.5, CHARACTER_ORIGIN_Y);
+      img.setScale(SPRITE_BASE_SCALE);
+      img.setVisible(false);
+      this.container.add(img);
+      this.sprites.set(a.id, img);
+    }
+
+    this.dynHigh = scene.add.graphics();
+    this.container.add(this.dynHigh);
 
     for (const a of state.archers) {
       const isPlayer = a.id === this.playerId;
@@ -231,32 +264,34 @@ export class WorldRenderer {
       this.floaters = this.floaters.filter((f) => f.life > 0);
     }
 
-    const g = this.dyn;
-    g.clear();
+    const gLow = this.dynLow;
+    const gHigh = this.dynHigh;
+    gLow.clear();
+    gHigh.clear();
 
     // --- Exp beans (blue orbs) ------------------------------------------------
     for (const b of this.state.beans) {
       const pulse = 1 + 0.15 * Math.sin(timeMs * 0.006 + b.id * 1.7);
-      g.fillStyle(COLORS.beanGlow, 0.22);
-      g.fillCircle(b.x, b.y, 17 * pulse);
-      g.fillStyle(COLORS.beanCore, 1);
-      g.fillCircle(b.x, b.y, 8.5);
-      g.fillStyle(COLORS.beanHighlight, 1);
-      g.fillCircle(b.x - 2.8, b.y - 2.8, 2.8);
+      gLow.fillStyle(COLORS.beanGlow, 0.22);
+      gLow.fillCircle(b.x, b.y, 17 * pulse);
+      gLow.fillStyle(COLORS.beanCore, 1);
+      gLow.fillCircle(b.x, b.y, 8.5);
+      gLow.fillStyle(COLORS.beanHighlight, 1);
+      gLow.fillCircle(b.x - 2.8, b.y - 2.8, 2.8);
     }
 
     // --- Heal orbs (green orbs with a white cross) -----------------------------
     for (const h of this.state.healOrbs) {
       const pulse = 1 + 0.16 * Math.sin(timeMs * 0.006 + h.id * 1.3);
-      g.fillStyle(COLORS.healGlow, 0.26);
-      g.fillCircle(h.x, h.y, 19 * pulse);
-      g.fillStyle(COLORS.healCore, 1);
-      g.fillCircle(h.x, h.y, 10);
-      g.fillStyle(COLORS.healHighlight, 0.95);
-      g.fillCircle(h.x - 3, h.y - 3, 2.6);
-      g.fillStyle(0xffffff, 1);
-      g.fillRoundedRect(h.x - 5, h.y - 1.7, 10, 3.4, 1.5);
-      g.fillRoundedRect(h.x - 1.7, h.y - 5, 3.4, 10, 1.5);
+      gLow.fillStyle(COLORS.healGlow, 0.26);
+      gLow.fillCircle(h.x, h.y, 19 * pulse);
+      gLow.fillStyle(COLORS.healCore, 1);
+      gLow.fillCircle(h.x, h.y, 10);
+      gLow.fillStyle(COLORS.healHighlight, 0.95);
+      gLow.fillCircle(h.x - 3, h.y - 3, 2.6);
+      gLow.fillStyle(0xffffff, 1);
+      gLow.fillRoundedRect(h.x - 5, h.y - 1.7, 10, 3.4, 1.5);
+      gLow.fillRoundedRect(h.x - 1.7, h.y - 5, 3.4, 10, 1.5);
     }
 
     // --- Expanding rings (below units) ---------------------------------------
@@ -265,15 +300,15 @@ export class WorldRenderer {
       const ease = 1 - Math.pow(1 - t, 3);
       const radius = r.maxR * (0.18 + 0.82 * ease);
       const pulse = r.pulse ? 0.65 + 0.35 * Math.sin(timeMs * 0.02) : 1;
-      g.lineStyle(r.width, r.color, Math.max(0, (1 - t) * pulse));
-      g.strokeCircle(r.x, r.y, radius);
+      gLow.lineStyle(r.width, r.color, Math.max(0, (1 - t) * pulse));
+      gLow.strokeCircle(r.x, r.y, radius);
     }
 
     // --- Debris particles ----------------------------------------------------
     for (const p of this.particles) {
       const a = p.life / p.maxLife;
-      g.fillStyle(p.color, a);
-      g.fillCircle(p.x, p.y, p.size * (0.5 + 0.5 * a));
+      gLow.fillStyle(p.color, a);
+      gLow.fillCircle(p.x, p.y, p.size * (0.5 + 0.5 * a));
     }
 
     // --- Archers -------------------------------------------------------------
@@ -283,8 +318,10 @@ export class WorldRenderer {
     const playing = this.state.status === 'playing';
 
     for (const a of this.state.archers) {
+      const img = this.sprites.get(a.id);
       const label = this.nameTexts.get(a.id);
       if (!a.alive) {
+        img?.setVisible(false);
         label?.setVisible(false);
         continue;
       }
@@ -298,40 +335,75 @@ export class WorldRenderer {
       const recoil = recT > 0 ? recT / RECOIL_TIME : 0;
       const flash = (this.flash.get(a.id) ?? 0) > 0;
 
-      drawArcher(g, a.x, a.y, a.aimAngle, isPlayer, {
-        scale: (a.radius / ARCHER_RADIUS) * popScale,
-        flash,
-        recoil: recoil * 5,
-        bob: bob * popScale,
-        outline: isPlayer,
-        look: a.look,
-      });
+      // Ground shadow (low layer, under the sticker image).
+      gLow.fillStyle(0x2a1c0c, 0.24);
+      gLow.fillEllipse(a.x, a.y + 21, 54 * popScale, 22 * popScale);
 
-      // Frozen tint while slowed (寒冰箭).
-      if (a.slowTimer > 0 && !flash) {
-        g.fillStyle(COLORS.frost, 0.32);
-        g.fillCircle(a.x, a.y, 22 * popScale);
+      // Sticker sprite: faces left/right with the aim direction.
+      if (img) {
+        img.setVisible(true);
+        img.setPosition(a.x, a.y + CHARACTER_FEET_OFFSET + bob * popScale);
+        img.setScale(SPRITE_BASE_SCALE * (a.radius / ARCHER_RADIUS) * popScale);
+        const facing = Math.cos(a.aimAngle);
+        if (Math.abs(facing) > 0.12) img.setFlipX(facing < 0);
+        const mode: SpriteMode = flash ? 1 : a.slowTimer > 0 ? 2 : 0;
+        if (this.spriteModes.get(a.id) !== mode) {
+          this.spriteModes.set(a.id, mode);
+          if (mode === 1) {
+            img.setTint(0xffffff);
+            img.setTintMode(Phaser.TintModes.FILL);
+          } else if (mode === 2) {
+            img.setTint(COLORS.frost);
+            img.setTintMode(Phaser.TintModes.MULTIPLY);
+          } else {
+            img.clearTint();
+            img.setTintMode(Phaser.TintModes.MULTIPLY);
+          }
+        }
       }
+
+      const ringY = a.y + RING_OFFSET_Y;
 
       // Pulsing spawn-protection ring.
       if (a.protection > 0) {
         const pulse = Math.sin(timeMs * 0.02);
-        g.lineStyle(4, COLORS.protect, 0.65 + 0.35 * pulse);
-        g.strokeCircle(a.x, a.y, 40 * popScale + pulse * 2.5);
+        gHigh.lineStyle(4, COLORS.protect, 0.65 + 0.35 * pulse);
+        gHigh.strokeCircle(a.x, ringY, RING_BASE_RADIUS * popScale + pulse * 2.5);
       }
 
       // Shield layers: one cyan ring per layer.
       for (let i = 0; i < a.shield; i++) {
-        g.lineStyle(3.6, COLORS.shieldRing, 0.82 - i * 0.16);
-        g.strokeCircle(a.x, a.y, 39 * popScale + i * 6.5);
+        gHigh.lineStyle(3.6, COLORS.shieldRing, 0.82 - i * 0.16);
+        gHigh.strokeCircle(a.x, ringY, (RING_BASE_RADIUS - 2) * popScale + i * 6.5);
       }
+
+      // Bow held toward the aim direction (pulls back on recoil).
+      const aimC = Math.cos(a.aimAngle);
+      const aimS = Math.sin(a.aimAngle);
+      const bowDist = 34 - recoil * 5;
+      const bx = a.x + aimC * bowDist;
+      const by = a.y - 6 + aimS * bowDist;
+      const bowR = 13;
+      const a0 = a.aimAngle - 1.15;
+      const a1 = a.aimAngle + 1.15;
+      gHigh.lineStyle(3.5, COLORS.bow, 1);
+      gHigh.beginPath();
+      gHigh.arc(bx, by, bowR, a0, a1, false);
+      gHigh.strokePath();
+      gHigh.lineStyle(1.4, COLORS.bowString, 0.85);
+      gHigh.lineBetween(
+        bx + Math.cos(a0) * bowR,
+        by + Math.sin(a0) * bowR,
+        bx + Math.cos(a1) * bowR,
+        by + Math.sin(a1) * bowR,
+      );
 
       // Segmented HP bar (5 chunks) — green for you, red for bots.
       const ratio = clamp(a.hp / a.stats.maxHp, 0, 1);
-      const barY = a.y - a.radius - 30;
-      const bx = a.x - HP_BAR_W / 2;
-      g.fillStyle(COLORS.hpBack, 0.62);
-      g.fillRoundedRect(bx - 2.5, barY - 2.5, HP_BAR_W + 5, HP_BAR_H + 5, 5);
+      const barY = a.y - HP_BAR_OFFSET_Y;
+      const bx0 = a.x - HP_BAR_W / 2;
+      gHigh.fillStyle(COLORS.hpBack, 0.62);
+      gHigh.fillRoundedRect(bx0 - 2.5, barY - 2.5, HP_BAR_W + 5, HP_BAR_H + 5, 5);
       const segW = (HP_BAR_W - HP_BAR_GAP * (HP_SEGMENTS - 1)) / HP_SEGMENTS;
       const filled = ratio * HP_SEGMENTS;
       const barColor = isPlayer ? COLORS.hpPlayer : COLORS.hpBot;
@@ -339,25 +411,26 @@ export class WorldRenderer {
         const f = clamp(filled - i, 0, 1);
         if (f <= 0) continue;
         const w = segW * f;
-        g.fillStyle(barColor, 1);
-        g.fillRoundedRect(bx + i * (segW + HP_BAR_GAP), barY, Math.max(2, w), HP_BAR_H, Math.min(3, w / 2));
+        gHigh.fillStyle(barColor, 1);
+        gHigh.fillRoundedRect(bx0 + i * (segW + HP_BAR_GAP), barY, Math.max(2, w), HP_BAR_H, Math.min(3, w / 2));
       }
 
-      // Rotating gold crown for the current leader.
+      // Rotating gold crown around the leader's head.
       if (a.id === leaderId) {
         const rot = timeMs * 0.002;
-        g.fillStyle(COLORS.crown, 1);
+        const cy = a.y - 36;
+        gHigh.fillStyle(COLORS.crown, 1);
         for (let k = 0; k < 3; k++) {
           const ang = rot + (k * Math.PI * 2) / 3;
           const c = Math.cos(ang);
           const s = Math.sin(ang);
-          g.fillTriangle(
-            a.x + c * 56,
-            a.y + s * 56,
-            a.x + c * 42 - s * 7.5,
-            a.y + s * 42 + c * 7.5,
-            a.x + c * 42 + s * 7.5,
-            a.y + s * 42 - c * 7.5,
+          gHigh.fillTriangle(
+            a.x + c * 44,
+            cy + s * 44,
+            a.x + c * 32 - s * 7,
+            cy + s * 32 + c * 7,
+            a.x + c * 32 + s * 7,
+            cy + s * 32 - c * 7,
           );
         }
       }
@@ -382,11 +455,11 @@ export class WorldRenderer {
       const tipX = arrow.x + dx * tipLen;
       const tipY = arrow.y + dy * tipLen;
       const color = arrow.ownerId === this.playerId ? COLORS.arrowPlayer : COLORS.arrowBot;
-      g.lineStyle(small ? 3.5 : 5, color, 1);
-      g.lineBetween(tailX, tailY, tipX, tipY);
-      g.fillStyle(color, 1);
+      gHigh.lineStyle(small ? 3.5 : 5, color, 1);
+      gHigh.lineBetween(tailX, tailY, tipX, tipY);
+      gHigh.fillStyle(color, 1);
       const head = small ? 4.5 : 6;
-      g.fillTriangle(
+      gHigh.fillTriangle(
         tipX + dx * head,
         tipY + dy * head,
         tipX - dy * (head - 0.5),
@@ -396,12 +469,16 @@ export class WorldRenderer {
       );
       // Mechanic markers near the tip: orange for explosive, cyan for slow.
       if (arrow.explosive > 0) {
-        g.fillStyle(COLORS.ringExplode, 1);
-        g.fillCircle(tailX + dx * 10, tailY + dy * 10, 4);
+        gHigh.fillStyle(COLORS.ringExplode, 1);
+        gHigh.fillCircle(tailX + dx * 10, tailY + dy * 10, 4);
       }
       if (arrow.slow > 0) {
-        g.fillStyle(COLORS.frost, 1);
-        g.fillCircle(tailX + dx * (arrow.explosive > 0 ? 19 : 10), tailY + dy * (arrow.explosive > 0 ? 19 : 10), 3.6);
+        gHigh.fillStyle(COLORS.frost, 1);
+        gHigh.fillCircle(
+          tailX + dx * (arrow.explosive > 0 ? 19 : 10),
+          tailY + dy * (arrow.explosive > 0 ? 19 : 10),
+          3.6,
+        );
       }
     }
   }

@@ -12,7 +12,7 @@ import {
   MATCH_DURATION,
   OBSTACLE_COUNT,
 } from '../src/sim/config';
-import { ACCESSORY_IDS, HAT_IDS, SPECIES_IDS } from '../src/sim/cosmetics';
+import { SPECIES_IDS, VARIANT_COUNTS } from '../src/sim/cosmetics';
 import { circleRectOverlap } from '../src/sim/geometry';
 import { createMatch, stepMatch } from '../src/sim/match';
 import type { MatchState } from '../src/sim/types';
@@ -94,24 +94,22 @@ describe('createMatch', () => {
     }
   });
 
-  test('every archer gets a random 一二 / 布布 look with a hat and an accessory', () => {
+  test('every archer gets a random 一二 / 布布 sticker variant', () => {
     const species = new Set<string>();
-    const hats = new Set<string>();
-    const accessories = new Set<string>();
+    const looks = new Set<string>();
     for (let seed = 1; seed <= 6; seed++) {
       const state = createMatch({ seed, difficulty: 'normal' });
       for (const a of state.archers) {
         expect(SPECIES_IDS).toContain(a.look.species);
-        expect(HAT_IDS).toContain(a.look.hat);
-        expect(ACCESSORY_IDS).toContain(a.look.accessory);
+        expect(Number.isInteger(a.look.variant)).toBe(true);
+        expect(a.look.variant).toBeGreaterThanOrEqual(0);
+        expect(a.look.variant).toBeLessThan(VARIANT_COUNTS[a.look.species]);
         species.add(a.look.species);
-        hats.add(a.look.hat);
-        accessories.add(a.look.accessory);
+        looks.add(`${a.look.species}_${a.look.variant}`);
       }
     }
     expect(species.size).toBe(2);
-    expect(hats.size).toBeGreaterThan(4);
-    expect(accessories.size).toBeGreaterThan(4);
+    expect(looks.size).toBeGreaterThan(5);
   });
 
   test('same seed reproduces the same layout, different seeds differ', () => {

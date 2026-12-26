@@ -5,6 +5,7 @@ import type { Difficulty, MatchState, SimEvent } from '../../sim/types';
 import { isMuted, sfx, toggleMuted, unlockAudio } from '../audio/sfx';
 import { KeyboardInput } from '../input/KeyboardInput';
 import { Joystick } from '../input/Joystick';
+import { preloadCharacterSprites } from '../render/archerSprite';
 import { Hud } from '../render/Hud';
 import { PauseOverlay } from '../render/PauseOverlay';
 import { UpgradeOverlay } from '../render/UpgradeOverlay';
@@ -46,7 +47,13 @@ export class GameScene extends Phaser.Scene {
     this.finished = false;
   }
 
+  preload(): void {
+    preloadCharacterSprites(this);
+  }
+
   create(): void {
+    // Same as the ground colour so the overscan edge past the arena border blends in.
+    this.cameras.main.setBackgroundColor('#c2a06c');
     const seed = (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0;
     this.state = createMatch({ seed, difficulty: this.difficulty });
     this.playerId = this.state.archers.find((a) => !a.isBot)?.id ?? 0;
