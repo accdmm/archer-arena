@@ -2,12 +2,18 @@ import type Phaser from 'phaser';
 import { ARENA_H, ARENA_W, ARCHER_RADIUS } from '../../sim/config';
 import { getRanking } from '../../sim/match';
 import type { MatchState, SimEvent } from '../../sim/types';
+import { GAME_H, GAME_W } from '../stage';
 import { COLORS, UI } from '../palette';
 import { drawArcher } from './archerSprite';
 import { blockStyleFor, drawBlock } from './blocks';
+import { cameraClampBounds, clampCamera, type CameraBounds } from './camera';
 
 /** Camera zoom over the fixed 2400x1350 arena: bigger characters and blocks, camera follows the player. */
 export const WORLD_ZOOM = 1.75;
+/** How far (world units) the camera may look past the arena border so the player stays clear of the HUD. */
+export const CAMERA_EDGE_MARGIN = 160;
+/** Extra ground drawn around the arena to cover what the camera can see past the border. */
+const BG_OVERSCAN = 200;
 
 const POP_TIME = 0.25;
 const FLASH_TIME = 0.1;
@@ -69,6 +75,14 @@ export class WorldRenderer {
   private readonly container: Phaser.GameObjects.Container;
   private readonly dyn: Phaser.GameObjects.Graphics;
   private readonly nameTexts = new Map<number, Phaser.GameObjects.Text>();
+  private readonly camBounds: CameraBounds = cameraClampBounds(
+    ARENA_W,
+    ARENA_H,
+    GAME_W,
+    GAME_H,
+    WORLD_ZOOM,
+    CAMERA_EDGE_MARGIN,
+  );
 
   private camX = ARENA_W / 2;
   private camY = ARENA_H / 2;
@@ -393,17 +407,15 @@ export class WorldRenderer {
   }
 
   private clampX(x: number): number {
-    const half = ARENA_W / 2 / WORLD_ZOOM;
-    return clamp(x, half, ARENA_W - half);
+    return clampCamera(x, this.camY, this.camBounds).x;
   }
 
   private clampY(y: number): number {
-    const half = ARENA_H / 2 / WORLD_ZOOM;
-    return clamp(y, half, ARENA_H - half);
+    return clampCamera(this.camX, y, this.camBounds).y;
   }
 
   private applyCamera(): void {
-    this.container.setPosition(800 - this.camX * WORLD_ZOOM, 450 - this.camY * WORLD_ZOOM);
+    this.container.setPosition(GAME_W / 2 - this.camX * WORLD_ZOOM, GAME_H / 2 - this.camY * WORLD_ZOOM);
   }
 
   private updateCamera(dtSec: number): void {
@@ -475,12 +487,20 @@ export class WorldRenderer {
   }
 
   private drawStatic(g: Phaser.GameObjects.Graphics): void {
-    // Tan floor + faint grid.
+    // Tan floor + faint grid, with an overscan margin so the camera may peek past the arena border.
+    const ox = -BG_OVERSCAN;
+    const oy = -BG_OVERSCAN;
+    const ow = ARENA_W + BG_OVERSCAN * 2;
+    const oh = ARENA_H + BG_OVERSCAN * 2;
     g.fillStyle(COLORS.ground, 1);
-    g.fillRect(0, 0, ARENA_W, ARENA_H);
+    g.fillRect(ox, oy, ow, oh);
     g.lineStyle(2, COLORS.groundGrid, 0.06);
-    for (let x = 80; x < ARENA_W; x += 80) g.lineBetween(x, 0, x, ARENA_H);
-    for (let y = 80; y < ARENA_H; y += 80) g.lineBetween(0, y, ARENA_W, y);
+    for (let x = -BG_OVERSCAN + 40; x <= ARENA_W + BG_OVERSCAN; x += 80) {
+      g.lineBetween(x, oy, x, oy + oh);
+    }
+    for (let y = -BG_OVERSCAN + 40; y <= ARENA_H + BG_OVERSCAN; y += 80) {
+      g.lineBetween(ox, y, ox + ow, y);
+    }
 
     // Centre ring + arena frame.
     g.lineStyle(5, 0xffffff, 0.14);
