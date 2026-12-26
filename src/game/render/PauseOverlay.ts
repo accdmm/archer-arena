@@ -1,0 +1,86 @@
+import type Phaser from 'phaser';
+import { UI } from '../palette';
+import { Button, type ButtonLine } from '../ui/Button';
+import type { ButtonGroup, ButtonLayer } from '../ui/ButtonGroup';
+
+export interface PauseHandlers {
+  onResume: () => void;
+  onRestart: () => void;
+  onTitle: () => void;
+  onToggleSound: () => void;
+}
+
+const BTN_W = 480;
+const BTN_H = 108;
+const BTN_GAP = 22;
+const BTN_X = 800 - BTN_W / 2;
+const BTN_Y0 = 340;
+
+/** Pause menu: 继续 / 重新开始 / 返回标题 / 音效开关. */
+export class PauseOverlay {
+  visible = false;
+
+  private readonly backdrop: Phaser.GameObjects.Graphics;
+  private readonly title: Phaser.GameObjects.Text;
+  private readonly layer: ButtonLayer;
+  private readonly soundButton: Button;
+
+  constructor(scene: Phaser.Scene, group: ButtonGroup, handlers: PauseHandlers) {
+    this.backdrop = scene.add.graphics().setDepth(70).setVisible(false);
+    this.backdrop.fillStyle(0x05080d, 0.62);
+    this.backdrop.fillRect(0, 0, 1600, 900);
+
+    this.title = scene.add
+      .text(800, 250, '已暂停', {
+        fontFamily: UI.font,
+        fontSize: '68px',
+        fontStyle: 'bold',
+        color: UI.text,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(71)
+      .setVisible(false);
+
+    const make = (index: number, label: string, variant: 'primary' | 'normal', onClick: () => void): Button =>
+      new Button(scene, {
+        x: BTN_X,
+        y: BTN_Y0 + index * (BTN_H + BTN_GAP),
+        w: BTN_W,
+        h: BTN_H,
+        radius: 24,
+        variant,
+        depth: 72,
+        lines: [{ text: label, fontSize: 40, color: UI.text, bold: true }],
+        onClick,
+      });
+
+    const resume = make(0, '继续', 'primary', handlers.onResume);
+    const restart = make(1, '重新开始', 'normal', handlers.onRestart);
+    const title = make(2, '返回标题', 'normal', handlers.onTitle);
+    this.soundButton = make(3, '音效：开', 'normal', handlers.onToggleSound);
+
+    this.layer = group.addLayer([resume, restart, title, this.soundButton]);
+    this.layer.setVisible(false);
+  }
+
+  setSoundLabel(muted: boolean): void {
+    const lines: ButtonLine[] = [
+      { text: muted ? '音效：关' : '音效：开', fontSize: 40, color: UI.text, bold: true },
+    ];
+    this.soundButton.setLines(lines);
+  }
+
+  show(): void {
+    this.visible = true;
+    this.backdrop.setVisible(true);
+    this.title.setVisible(true);
+    this.layer.setVisible(true);
+  }
+
+  hide(): void {
+    this.visible = false;
+    this.backdrop.setVisible(false);
+    this.title.setVisible(false);
+    this.layer.setVisible(false);
+  }
+}

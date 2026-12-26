@@ -1,0 +1,188 @@
+import type Phaser from 'phaser';
+import { UI } from '../palette';
+
+export interface ButtonLine {
+  text: string;
+  fontSize: number;
+  color: string;
+  bold?: boolean;
+}
+
+export type ButtonVariant = 'primary' | 'normal' | 'card';
+
+interface ButtonStyle {
+  fill: number;
+  fillAlpha: number;
+  fillHover: number;
+  fillPressed: number;
+  stroke: number;
+  strokeAlpha: number;
+  strokeHoverAlpha: number;
+  strokeWidth: number;
+}
+
+const STYLES: Record<ButtonVariant, ButtonStyle> = {
+  primary: {
+    fill: 0x0f6f88,
+    fillAlpha: 0.94,
+    fillHover: 0x1589a8,
+    fillPressed: 0x0b566b,
+    stroke: 0x4fd6f2,
+    strokeAlpha: 0.9,
+    strokeHoverAlpha: 1,
+    strokeWidth: 3,
+  },
+  normal: {
+    fill: 0x1a2533,
+    fillAlpha: 0.94,
+    fillHover: 0x243448,
+    fillPressed: 0x121a25,
+    stroke: 0x3c5069,
+    strokeAlpha: 0.9,
+    strokeHoverAlpha: 1,
+    strokeWidth: 2.5,
+  },
+  card: {
+    fill: 0x141e2b,
+    fillAlpha: 0.97,
+    fillHover: 0x1c2b3d,
+    fillPressed: 0x0f1722,
+    stroke: 0x33485f,
+    strokeAlpha: 0.95,
+    strokeHoverAlpha: 1,
+    strokeWidth: 3,
+  },
+};
+
+export interface ButtonOptions {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  lines?: ButtonLine[];
+  variant?: ButtonVariant;
+  radius?: number;
+  depth?: number;
+  /** Border colour; defaults to the variant's stroke. */
+  accent?: number;
+  /** Draws custom content in local coordinates (0..w, 0..h) on top of the background. */
+  render?: (g: Phaser.GameObjects.Graphics, w: number, h: number, hovered: boolean) => void;
+  onClick: () => void;
+}
+
+/**
+ * Rectangular tap target drawn with Graphics + centred Text lines.
+ * Scenes route pointer events through ButtonGroup, which calls contains()/setHover()/setPressed().
+ */
+export class Button {
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+  readonly onClick: () => void;
+
+  visible = true;
+
+  private readonly scene: Phaser.Scene;
+  private readonly bg: Phaser.GameObjects.Graphics;
+  private readonly style: ButtonStyle;
+  private readonly radius: number;
+  private readonly depthValue: number;
+  private readonly accent: number | undefined;
+  private readonly renderContent: ButtonOptions['render'];
+  private texts: Phaser.GameObjects.Text[] = [];
+  private hovered = false;
+  private pressed = false;
+
+  constructor(scene: Phaser.Scene, opts: ButtonOptions) {
+    this.scene = scene;
+    this.x = opts.x;
+    this.y = opts.y;
+    this.w = opts.w;
+    this.h = opts.h;
+    this.onClick = opts.onClick;
+    this.style = STYLES[opts.variant ?? 'normal'];
+    this.radius = opts.radius ?? 22;
+    this.depthValue = opts.depth ?? 0;
+    this.accent = opts.accent;
+    this.renderContent = opts.render;
+    this.bg = scene.add.graphics({ x: this.x, y: this.y });
+    this.bg.setDepth(this.depthValue);
+    this.setLines(opts.lines ?? []);
+    this.draw();
+  }
+
+  setLines(lines: ButtonLine[]): void {
+    for (const t of this.texts) t.destroy();
+    this.texts = [];
+    const gap = 8;
+    const heights = lines.map((l) => Math.round(l.fontSize * 1.3));
+    const total = heights.reduce((a, b) => a + b, 0) + gap * Math.max(0, lines.length - 1);
+    let y = this.y + (this.h - total) / 2;
+    lines.forEach((line, i) => {
+      const t = this.scene.add.text(this.x + this.w / 2, y + heights[i] / 2, line.text, {
+        fontFamily: UI.font,
+        fontSize: `${line.fontSize}px`,
+        fontStyle: line.bold ? 'bold' : 'normal',
+        color: line.color,
+      });
+      t.setOrigin(0.5, 0.5);
+      t.setDepth(this.depthValue + 1);
+      t.setVisible(this.visible);
+      this.texts.push(t);
+      y += heights[i] + gap;
+    });
+  }
+
+  setVisible(v: boolean): void {
+    this.visible = v;
+    this.bg.setVisible(v);
+    for (const t of this.texts) t.setVisible(v);
+    if (!v) {
+      this.hovered = false;
+      this.pressed = false;
+    }
+    this.draw();
+  }
+
+  contains(px: number, py: number): boolean {
+    return (
+      this.visible && px >= this.x && px <= this.x + this.w && py >= this.y && py <= this.y + this.h
+    );
+  }
+
+  setHover(h: boolean): void {
+    if (this.hovered === h) return;
+    this.hovered = h;
+    this.draw();
+  }
+
+  setPressed(p: boolean): void {
+    if (this.pressed === p) return;
+    this.pressed = p;
+    this.draw();
+  }
+
+  destroy(): void {
+    this.bg.destroy();
+    for (const t of this.texts) t.destroy();
+    this.texts = [];
+  }
+
+  private draw(): void {
+    const g = this.bg;
+    g.clear();
+    if (!this.visible) return;
+    const s = this.style;
+    const fill = this.pressed ? s.fillPressed : this.hovered ? s.fillHover : s.fill;
+    g.fillStyle(fill, s.fillAlpha);
+    g.fillRoundedRect(0, 0, this.w, this.h, this.radius);
+    if (this.accent !== undefined) {
+      g.lineStyle(s.strokeWidth, this.accent, this.hovered ? 1 : 0.6);
+    } else {
+      g.lineStyle(s.strokeWidth, s.stroke, this.hovered ? s.strokeHoverAlpha : s.strokeAlpha);
+    }
+    g.strokeRoundedRect(0, 0, this.w, this.h, this.radius);
+    if (this.renderContent) this.renderContent(g, this.w, this.h, this.hovered);
+  }
+}
