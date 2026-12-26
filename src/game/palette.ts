@@ -1,53 +1,77 @@
-/** Colours shared by all scenes. Numbers are 0xRRGGBB for Phaser Graphics. */
+/** World colours (0xRRGGBB) — warm tan floor + chunky colourful 3D-style blocks, after 弓箭手大作战. */
 export const COLORS = {
-  bg: 0x0d1117,
-  floor: 0x11161f,
-  grid: 0x1b2533,
-  arenaBorder: 0x2b3a50,
-  obstacleFill: 0x313d51,
-  obstacleStroke: 0x4f6180,
-  bean: 0xffd166,
-  beanHighlight: 0xfff1c9,
-  player: 0x00b4d8,
-  playerDark: 0x08718c,
+  // Ground
+  ground: 0xc2a06c,
+  groundGrid: 0x000000,
+  arenaBorder: 0x7d6341,
+
+  // Exp beans (blue orbs)
+  beanCore: 0x6fd0ff,
+  beanGlow: 0x2f9bff,
+  beanHighlight: 0xe8f8ff,
+
+  // Player (gold) vs bots (red)
+  player: 0xffd23f,
+  playerDark: 0xb37c0c,
   bot: 0xe5383b,
   botDark: 0x8f2226,
-  arrowPlayer: 0x8fe8ff,
-  arrowBot: 0xff8f7c,
-  bow: 0xb07a45,
-  bowString: 0xe8e2d0,
+
+  arrowPlayer: 0x1e78e8,
+  arrowBot: 0xd32f2f,
+  bow: 0x8a5a2b,
+  bowString: 0xf2ead8,
   quiver: 0x6e4b2a,
-  eyePupil: 0x1a1f29,
-  crown: 0xffd166,
-  protect: 0xffd166,
-  hpBack: 0x0a0e14,
-  hpPlayer: 0x00b4d8,
+  eyePupil: 0x2a2118,
+
+  crown: 0xffd23f,
+  protect: 0x7fe9ff,
+
+  hpBack: 0x2a1f14,
+  hpPlayer: 0x45d96a,
   hpBot: 0xe5383b,
-  ringDeath: 0xff595e,
-  ringLevelUp: 0x3a86ff,
+
+  ringDeath: 0xff5252,
+  ringLevelUp: 0x35c2f0,
   ringHit: 0xffffff,
-  ringRespawn: 0xffd166,
+  ringRespawn: 0x7fe9ff,
+
   white: 0xffffff,
+  debrisDark: 0x2a1c0c,
 } as const;
 
 /** UI colours (panels, buttons, text). Text colours are CSS strings. */
 export const UI = {
-  panel: 0x0d1117,
-  panelAlpha: 0.66,
+  panel: 0x1b2634,
+  panelAlpha: 0.8,
   panelStroke: 0xffffff,
-  panelStrokeAlpha: 0.08,
-  accent: 0x00b4d8,
-  accentLight: 0x53d8f2,
-  gold: 0xffd166,
-  goldLight: 0x9be8ff,
-  silver: '#c3ccd8',
-  bronze: '#cd8a52',
-  text: '#e6edf3',
-  textDim: '#8b98a9',
-  textFaint: '#5f6f82',
-  textGold: '#ffd166',
+  panelStrokeAlpha: 0.14,
+
+  accent: 0x35c2f0,
+  accentLight: 0x7fe3ff,
+  gold: 0xffd23f,
+
+  // Text on dark / world
+  text: '#ffffff',
+  textDim: '#d5dee8',
+  textFaint: '#9fb0c2',
+  textGold: '#ffd23f',
   textAccent: '#8fe8ff',
-  textDanger: '#ff7b72',
+  textDanger: '#ff6b6b',
+  textPlayer: '#6cf58a',
+  textStroke: '#3a2a16',
+
+  // Text on light (white cards / tan backgrounds)
+  ink: '#1c2633',
+  inkDim: '#5b6b7c',
+  inkFaint: '#8b99a8',
+  inkGold: '#c98a00',
+  inkAccent: '#0b6f8c',
+  inkDanger: '#d9382f',
+  inkNote: '#4a3a24',
+
+  silver: '#7f8ea0',
+  bronze: '#b06a33',
+
   font: '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system, sans-serif',
 } as const;
 

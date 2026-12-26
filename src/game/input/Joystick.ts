@@ -48,30 +48,39 @@ export class Joystick {
     g.clear();
     if (!visible) return;
 
-    g.fillStyle(0xffffff, this.active ? 0.08 : 0.05);
+    // Translucent double ring, after the reference game's virtual stick.
+    g.fillStyle(0xffffff, this.active ? 0.14 : 0.1);
     g.fillCircle(JOYSTICK_BASE_X, JOYSTICK_BASE_Y, BASE_R);
-    g.lineStyle(5, 0xffffff, this.active ? 0.3 : 0.2);
+    g.lineStyle(6, 0xffffff, this.active ? 0.5 : 0.38);
     g.strokeCircle(JOYSTICK_BASE_X, JOYSTICK_BASE_Y, BASE_R);
+    g.lineStyle(3, 0xffffff, 0.22);
+    g.strokeCircle(JOYSTICK_BASE_X, JOYSTICK_BASE_Y, BASE_R * 0.62);
 
-    // Four small direction ticks on the rim.
-    g.lineStyle(4, 0xffffff, this.active ? 0.3 : 0.18);
+    // Four outward chevrons on the rim.
+    g.lineStyle(5, 0xffffff, this.active ? 0.55 : 0.4);
     for (let k = 0; k < 4; k++) {
       const ang = (k * Math.PI) / 2;
       const c = Math.cos(ang);
       const s = Math.sin(ang);
-      g.lineBetween(
-        JOYSTICK_BASE_X + c * (BASE_R - 26),
-        JOYSTICK_BASE_Y + s * (BASE_R - 26),
-        JOYSTICK_BASE_X + c * (BASE_R - 12),
-        JOYSTICK_BASE_Y + s * (BASE_R - 12),
-      );
+      const tipX = JOYSTICK_BASE_X + c * (BASE_R - 15);
+      const tipY = JOYSTICK_BASE_Y + s * (BASE_R - 15);
+      const w1x = JOYSTICK_BASE_X + c * (BASE_R - 33) - s * 10;
+      const w1y = JOYSTICK_BASE_Y + s * (BASE_R - 33) + c * 10;
+      const w2x = JOYSTICK_BASE_X + c * (BASE_R - 33) + s * 10;
+      const w2y = JOYSTICK_BASE_Y + s * (BASE_R - 33) - c * 10;
+      g.beginPath();
+      g.moveTo(w1x, w1y);
+      g.lineTo(tipX, tipY);
+      g.lineTo(w2x, w2y);
+      g.strokePath();
     }
 
-    g.fillStyle(0x05080d, 0.35);
-    g.fillCircle(this.knobX, this.knobY + 3, KNOB_R + 2);
-    g.fillStyle(0xe6edf3, this.active ? 0.88 : 0.55);
+    // Knob.
+    g.fillStyle(0x1b2634, 0.35);
+    g.fillCircle(this.knobX, this.knobY + 4, KNOB_R + 2);
+    g.fillStyle(0xffffff, this.active ? 0.92 : 0.68);
     g.fillCircle(this.knobX, this.knobY, KNOB_R);
-    g.lineStyle(3, 0xffffff, this.active ? 0.75 : 0.35);
+    g.lineStyle(3, 0xffffff, 0.95);
     g.strokeCircle(this.knobX, this.knobY, KNOB_R);
   }
 

@@ -8,7 +8,7 @@ export interface ButtonLine {
   bold?: boolean;
 }
 
-export type ButtonVariant = 'primary' | 'normal' | 'card';
+export type ButtonVariant = 'primary' | 'light' | 'card' | 'hud';
 
 interface ButtonStyle {
   fill: number;
@@ -23,34 +23,44 @@ interface ButtonStyle {
 
 const STYLES: Record<ButtonVariant, ButtonStyle> = {
   primary: {
-    fill: 0x0f6f88,
-    fillAlpha: 0.94,
-    fillHover: 0x1589a8,
-    fillPressed: 0x0b566b,
-    stroke: 0x4fd6f2,
-    strokeAlpha: 0.9,
+    fill: 0x2fb7e8,
+    fillAlpha: 0.96,
+    fillHover: 0x4cc6f0,
+    fillPressed: 0x1f92bd,
+    stroke: 0xffffff,
+    strokeAlpha: 0.7,
     strokeHoverAlpha: 1,
     strokeWidth: 3,
   },
-  normal: {
-    fill: 0x1a2533,
-    fillAlpha: 0.94,
-    fillHover: 0x243448,
-    fillPressed: 0x121a25,
-    stroke: 0x3c5069,
-    strokeAlpha: 0.9,
+  light: {
+    fill: 0xf4f6f8,
+    fillAlpha: 0.98,
+    fillHover: 0xffffff,
+    fillPressed: 0xe3e9ef,
+    stroke: 0xb9c6d4,
+    strokeAlpha: 1,
     strokeHoverAlpha: 1,
-    strokeWidth: 2.5,
+    strokeWidth: 3,
   },
   card: {
-    fill: 0x141e2b,
-    fillAlpha: 0.97,
-    fillHover: 0x1c2b3d,
-    fillPressed: 0x0f1722,
-    stroke: 0x33485f,
-    strokeAlpha: 0.95,
+    fill: 0xf5f7fa,
+    fillAlpha: 0.98,
+    fillHover: 0xffffff,
+    fillPressed: 0xe8edf2,
+    stroke: 0xc4cfdb,
+    strokeAlpha: 1,
     strokeHoverAlpha: 1,
     strokeWidth: 3,
+  },
+  hud: {
+    fill: 0x1b2634,
+    fillAlpha: 0.82,
+    fillHover: 0x24344a,
+    fillPressed: 0x131c27,
+    stroke: 0xffffff,
+    strokeAlpha: 0.14,
+    strokeHoverAlpha: 0.32,
+    strokeWidth: 2,
   },
 };
 
@@ -63,6 +73,8 @@ export interface ButtonOptions {
   variant?: ButtonVariant;
   radius?: number;
   depth?: number;
+  /** Top padding reserved for custom content (icon badge); text lines centre in the remaining area. */
+  contentTop?: number;
   /** Border colour; defaults to the variant's stroke. */
   accent?: number;
   /** Draws custom content in local coordinates (0..w, 0..h) on top of the background. */
@@ -88,6 +100,7 @@ export class Button {
   private readonly style: ButtonStyle;
   private readonly radius: number;
   private readonly depthValue: number;
+  private readonly contentTop: number;
   private readonly accent: number | undefined;
   private readonly renderContent: ButtonOptions['render'];
   private texts: Phaser.GameObjects.Text[] = [];
@@ -101,9 +114,10 @@ export class Button {
     this.w = opts.w;
     this.h = opts.h;
     this.onClick = opts.onClick;
-    this.style = STYLES[opts.variant ?? 'normal'];
+    this.style = STYLES[opts.variant ?? 'light'];
     this.radius = opts.radius ?? 22;
     this.depthValue = opts.depth ?? 0;
+    this.contentTop = opts.contentTop ?? 0;
     this.accent = opts.accent;
     this.renderContent = opts.render;
     this.bg = scene.add.graphics({ x: this.x, y: this.y });
@@ -118,7 +132,8 @@ export class Button {
     const gap = 8;
     const heights = lines.map((l) => Math.round(l.fontSize * 1.3));
     const total = heights.reduce((a, b) => a + b, 0) + gap * Math.max(0, lines.length - 1);
-    let y = this.y + (this.h - total) / 2;
+    const areaH = this.h - this.contentTop;
+    let y = this.y + this.contentTop + (areaH - total) / 2;
     lines.forEach((line, i) => {
       const t = this.scene.add.text(this.x + this.w / 2, y + heights[i] / 2, line.text, {
         fontFamily: UI.font,

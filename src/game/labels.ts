@@ -18,10 +18,11 @@ export const DIFFICULTY_COLOR: Record<Difficulty, number> = {
   hard: 0xe5383b,
 };
 
+/** Title colours on the white difficulty cards. */
 export const DIFFICULTY_TEXT_COLOR: Record<Difficulty, string> = {
-  easy: '#5fe08c',
-  normal: '#62dcf5',
-  hard: '#ff8378',
+  easy: '#1f9e4a',
+  normal: '#1489c9',
+  hard: '#e0352f',
 };
 
 export const DIFFICULTY_ORDER: readonly Difficulty[] = ['easy', 'normal', 'hard'];

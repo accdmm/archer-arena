@@ -3,6 +3,7 @@ import { getRanking } from '../../sim/match';
 import type { Difficulty, MatchState } from '../../sim/types';
 import { DIFFICULTY_LABEL } from '../labels';
 import { COLORS, UI } from '../palette';
+import { BLOCK_STYLES, drawBlock } from '../render/blocks';
 import { Button, type ButtonLine } from '../ui/Button';
 import { ButtonGroup } from '../ui/ButtonGroup';
 
@@ -47,37 +48,40 @@ export class ResultScene extends Phaser.Scene {
       this.scene.start('Menu');
       return;
     }
-    this.cameras.main.setBackgroundColor(COLORS.bg);
+    this.cameras.main.setBackgroundColor('#c2a06c');
     const g = this.add.graphics().setDepth(0);
-    g.fillStyle(COLORS.bg, 1);
+    g.fillStyle(COLORS.ground, 1);
     g.fillRect(0, 0, 1600, 900);
-    g.fillStyle(COLORS.player, 0.045);
-    g.fillCircle(200, 120, 320);
-    g.fillStyle(COLORS.bot, 0.045);
-    g.fillCircle(1420, 800, 320);
-    g.lineStyle(1, COLORS.grid, 0.6);
+    g.lineStyle(2, COLORS.groundGrid, 0.06);
     for (let x = 80; x < 1600; x += 80) g.lineBetween(x, 0, x, 900);
     for (let y = 80; y < 900; y += 80) g.lineBetween(0, y, 1600, y);
-    g.lineStyle(4, COLORS.arenaBorder, 1);
-    g.strokeRect(2, 2, 1596, 896);
+    g.lineStyle(14, COLORS.arenaBorder, 1);
+    g.strokeRect(7, 7, 1586, 886);
+    g.lineStyle(3, 0xffffff, 0.12);
+    g.strokeRect(16, 16, 1568, 868);
+    drawBlock(g, 30, 34, 96, 96, BLOCK_STYLES[0]);
+    drawBlock(g, 1480, 34, 88, 88, BLOCK_STYLES[2]);
+    drawBlock(g, 40, 796, 220, 56, BLOCK_STYLES[1]);
+    drawBlock(g, 1424, 770, 140, 82, BLOCK_STYLES[1]);
 
     const title = this.add
       .text(800, 108, '对局结束', {
         fontFamily: UI.font,
         fontSize: '84px',
         fontStyle: 'bold',
-        color: '#f4f9fd',
+        color: '#ffffff',
       })
       .setOrigin(0.5, 0.5)
       .setDepth(5);
-    title.setStroke('#0b4a5e', 10);
-    title.setShadow(0, 8, '#03060a', 0, true, true);
+    title.setStroke(UI.textStroke, 14);
+    title.setShadow(0, 8, 'rgba(42,28,12,0.45)', 0, true, true);
 
     this.add
       .text(800, 186, `${DIFFICULTY_LABEL[data.difficulty]} 难度`, {
         fontFamily: UI.font,
         fontSize: '30px',
-        color: UI.textDim,
+        fontStyle: 'bold',
+        color: UI.inkNote,
       })
       .setOrigin(0.5, 0.5)
       .setDepth(5);
@@ -89,9 +93,9 @@ export class ResultScene extends Phaser.Scene {
 
     // --- Ranking table -------------------------------------------------------
     const table = this.add.graphics().setDepth(4);
-    table.fillStyle(UI.panel, 0.72);
+    table.fillStyle(0xffffff, 0.94);
     table.fillRoundedRect(TABLE_X, TABLE_Y, TABLE_W, TABLE_H, 24);
-    table.lineStyle(2.5, 0x2c3a4f, 1);
+    table.lineStyle(3, 0xc4cfdb, 1);
     table.strokeRoundedRect(TABLE_X, TABLE_Y, TABLE_W, TABLE_H, 24);
 
     const header = (text: string, x: number, originX: number): void => {
@@ -99,7 +103,7 @@ export class ResultScene extends Phaser.Scene {
         .text(x, TABLE_Y + 36, text, {
           fontFamily: UI.font,
           fontSize: '26px',
-          color: UI.textFaint,
+          color: UI.inkFaint,
         })
         .setOrigin(originX, 0.5)
         .setDepth(5);
@@ -115,13 +119,13 @@ export class ResultScene extends Phaser.Scene {
       const isPlayer = a.id === playerId;
 
       if (isPlayer) {
-        table.fillStyle(COLORS.player, 0.16);
+        table.fillStyle(UI.accent, 0.16);
         table.fillRoundedRect(TABLE_X + 16, rowY, TABLE_W - 32, ROW_H, 12);
-        table.lineStyle(2, COLORS.player, 0.7);
+        table.lineStyle(3, UI.accent, 0.85);
         table.strokeRoundedRect(TABLE_X + 16, rowY, TABLE_W - 32, ROW_H, 12);
       }
 
-      const rankColor = i === 0 ? UI.textGold : i === 1 ? UI.silver : i === 2 ? UI.bronze : UI.text;
+      const rankColor = i === 0 ? UI.inkGold : i === 1 ? UI.silver : i === 2 ? UI.bronze : UI.ink;
 
       this.add
         .text(COL_RANK_C, cy, `${i + 1}`, {
@@ -138,7 +142,7 @@ export class ResultScene extends Phaser.Scene {
           fontFamily: UI.font,
           fontSize: '30px',
           fontStyle: 'bold',
-          color: isPlayer ? UI.textAccent : UI.text,
+          color: isPlayer ? UI.inkAccent : UI.ink,
         })
         .setOrigin(0, 0.5)
         .setDepth(5);
@@ -148,7 +152,7 @@ export class ResultScene extends Phaser.Scene {
           fontFamily: UI.font,
           fontSize: '30px',
           fontStyle: 'bold',
-          color: UI.text,
+          color: UI.ink,
         })
         .setOrigin(1, 0.5)
         .setDepth(5);
@@ -157,16 +161,16 @@ export class ResultScene extends Phaser.Scene {
         .text(COL_LEVEL_R, cy, `Lv.${a.level}`, {
           fontFamily: UI.font,
           fontSize: '28px',
-          color: UI.textDim,
+          color: UI.inkDim,
         })
         .setOrigin(1, 0.5)
         .setDepth(5);
     });
 
     // --- Summary panel -------------------------------------------------------
-    table.fillStyle(UI.panel, 0.72);
+    table.fillStyle(0xffffff, 0.94);
     table.fillRoundedRect(SIDE_X, TABLE_Y, SIDE_W, TABLE_H, 24);
-    table.lineStyle(2.5, 0x2c3a4f, 1);
+    table.lineStyle(3, 0xc4cfdb, 1);
     table.strokeRoundedRect(SIDE_X, TABLE_Y, SIDE_W, TABLE_H, 24);
 
     const sideText = (
@@ -186,20 +190,20 @@ export class ResultScene extends Phaser.Scene {
         .setOrigin(0.5, 0.5)
         .setDepth(5);
 
-    sideText('你的名次', 282, 28, UI.textDim);
+    sideText('你的名次', 282, 28, UI.inkDim);
     sideText(
       `第 ${rank} 名`,
       352,
       66,
-      rank === 1 ? UI.textGold : rank === 2 ? UI.silver : rank === 3 ? UI.bronze : UI.text,
+      rank === 1 ? UI.inkGold : rank === 2 ? UI.silver : rank === 3 ? UI.bronze : UI.ink,
       true,
     );
-    sideText(`得分 ${data.score}`, 430, 40, UI.text, true);
+    sideText(`得分 ${data.score}`, 430, 40, UI.ink, true);
     sideText(
       data.isNewRecord ? `新纪录！最高分 ${data.best}` : `最高分 ${data.best}`,
       486,
       30,
-      data.isNewRecord ? UI.textGold : UI.textDim,
+      data.isNewRecord ? UI.inkGold : UI.inkDim,
       data.isNewRecord,
     );
 
@@ -207,8 +211,8 @@ export class ResultScene extends Phaser.Scene {
     const btnW = 340;
     const btnH = 112;
     const btnX = SIDE_C - btnW / 2;
-    const label = (text: string): ButtonLine[] => [
-      { text, fontSize: 38, color: UI.text, bold: true },
+    const label = (text: string, color: string): ButtonLine[] => [
+      { text, fontSize: 38, color, bold: true },
     ];
     const again = new Button(this, {
       x: btnX,
@@ -218,7 +222,7 @@ export class ResultScene extends Phaser.Scene {
       radius: 24,
       variant: 'primary',
       depth: 6,
-      lines: label('再来一局'),
+      lines: label('再来一局', UI.text),
       onClick: () => this.scene.start('Game', { difficulty: data.difficulty }),
     });
     const toTitle = new Button(this, {
@@ -227,9 +231,9 @@ export class ResultScene extends Phaser.Scene {
       w: btnW,
       h: btnH,
       radius: 24,
-      variant: 'normal',
+      variant: 'light',
       depth: 6,
-      lines: label('返回标题'),
+      lines: label('返回标题', UI.ink),
       onClick: () => this.scene.start('Menu'),
     });
     group.addLayer([again, toTitle]);

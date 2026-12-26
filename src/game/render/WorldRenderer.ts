@@ -4,11 +4,20 @@ import { getRanking } from '../../sim/match';
 import type { MatchState, SimEvent } from '../../sim/types';
 import { COLORS, UI } from '../palette';
 import { drawArcher } from './archerSprite';
+import { blockStyleFor, drawBlock } from './blocks';
+
+/** Camera zoom over the fixed 1600x900 arena: bigger characters and blocks, camera follows the player. */
+export const WORLD_ZOOM = 1.75;
 
 const POP_TIME = 0.25;
 const FLASH_TIME = 0.1;
 const RECOIL_TIME = 0.12;
 const MAX_PARTICLES = 100;
+
+const HP_SEGMENTS = 5;
+const HP_BAR_W = 60;
+const HP_BAR_H = 10;
+const HP_BAR_GAP = 2.5;
 
 interface Ring {
   x: number;
@@ -32,16 +41,28 @@ interface Particle {
   color: number;
 }
 
+function clamp(v: number, lo: number, hi: number): number {
+  return v < lo ? lo : v > hi ? hi : v;
+}
+
 /**
- * Draws one MatchState: static arena + obstacles once, then everything that
- * moves into a single Graphics cleared per frame. Purely visual; owns no sim state.
+ * Draws one MatchState inside a zoomed, player-following world container:
+ * static ground + 3D blocks once, everything that moves into a single Graphics
+ * cleared per frame. Purely visual; owns no sim state.
  */
 export class WorldRenderer {
   private readonly scene: Phaser.Scene;
   private readonly state: MatchState;
   private readonly playerId: number;
+  private readonly container: Phaser.GameObjects.Container;
   private readonly dyn: Phaser.GameObjects.Graphics;
   private readonly nameTexts = new Map<number, Phaser.GameObjects.Text>();
+
+  private camX = ARENA_W / 2;
+  private camY = ARENA_H / 2;
+  private lastFocusX = ARENA_W / 2;
+  private lastFocusY = ARENA_H / 2;
+  private hasFocus = false;
 
   private rings: Ring[] = [];
   private particles: Particle[] = [];
@@ -54,25 +75,39 @@ export class WorldRenderer {
     this.state = state;
     this.playerId = state.archers.find((a) => !a.isBot)?.id ?? 0;
 
-    const bg = scene.add.graphics().setDepth(0);
-    this.drawStatic(bg);
+    this.container = scene.add.container(0, 0).setDepth(0);
+    this.container.setScale(WORLD_ZOOM);
 
-    this.dyn = scene.add.graphics().setDepth(10);
+    const bg = scene.add.graphics();
+    this.drawStatic(bg);
+    this.dyn = scene.add.graphics();
+    this.container.add([bg, this.dyn]);
 
     for (const a of state.archers) {
+      const isPlayer = a.id === this.playerId;
       const label = scene.add.text(0, 0, a.name, {
         fontFamily: UI.font,
-        fontSize: '22px',
+        fontSize: isPlayer ? '28px' : '23px',
         fontStyle: 'bold',
-        color: a.id === this.playerId ? UI.textAccent : UI.text,
-        stroke: '#05080d',
-        strokeThickness: 4,
+        color: isPlayer ? UI.textPlayer : UI.text,
+        stroke: UI.textStroke,
+        strokeThickness: isPlayer ? 6 : 4,
       });
       label.setOrigin(0.5, 1);
-      label.setDepth(12);
       label.setVisible(false);
+      this.container.add(label);
       this.nameTexts.set(a.id, label);
     }
+
+    const player = state.archers.find((a) => !a.isBot);
+    if (player) {
+      this.camX = this.clampX(player.x);
+      this.camY = this.clampY(player.y);
+      this.lastFocusX = this.camX;
+      this.lastFocusY = this.camY;
+      this.hasFocus = true;
+    }
+    this.applyCamera();
   }
 
   /** Spawns visual effects from a sim event. */
@@ -108,8 +143,10 @@ export class WorldRenderer {
     }
   }
 
-  /** Advances effect timers by dtSec (0 freezes them) and redraws the dynamic layer. */
+  /** Advances effect timers by dtSec (0 freezes them), follows the player and redraws. */
   render(timeMs: number, dtSec: number): void {
+    this.updateCamera(dtSec);
+
     this.tickMap(this.flash, dtSec);
     this.tickMap(this.recoil, dtSec);
     this.tickMap(this.pop, dtSec);
@@ -130,15 +167,15 @@ export class WorldRenderer {
     const g = this.dyn;
     g.clear();
 
-    // --- Beans ---------------------------------------------------------------
+    // --- Exp beans (blue orbs) ------------------------------------------------
     for (const b of this.state.beans) {
-      const pulse = 1 + 0.16 * Math.sin(timeMs * 0.006 + b.id * 1.7);
-      g.fillStyle(COLORS.bean, 0.2);
-      g.fillCircle(b.x, b.y, 16 * pulse);
-      g.fillStyle(COLORS.bean, 1);
-      g.fillCircle(b.x, b.y, 7.5);
+      const pulse = 1 + 0.15 * Math.sin(timeMs * 0.006 + b.id * 1.7);
+      g.fillStyle(COLORS.beanGlow, 0.22);
+      g.fillCircle(b.x, b.y, 17 * pulse);
+      g.fillStyle(COLORS.beanCore, 1);
+      g.fillCircle(b.x, b.y, 8.5);
       g.fillStyle(COLORS.beanHighlight, 1);
-      g.fillCircle(b.x - 2.4, b.y - 2.4, 2.6);
+      g.fillCircle(b.x - 2.8, b.y - 2.8, 2.8);
     }
 
     // --- Expanding rings (below units) ---------------------------------------
@@ -170,6 +207,7 @@ export class WorldRenderer {
         label?.setVisible(false);
         continue;
       }
+      const isPlayer = a.id === this.playerId;
 
       const moving = playing && Math.hypot(a.intentX, a.intentY) > 0.05;
       const bob = moving ? Math.sin(timeMs * 0.012 + a.id * 1.3) * 2 : 0;
@@ -179,31 +217,36 @@ export class WorldRenderer {
       const recoil = recT > 0 ? recT / RECOIL_TIME : 0;
       const flash = (this.flash.get(a.id) ?? 0) > 0;
 
-      drawArcher(g, a.x, a.y, a.aimAngle, a.id === this.playerId, {
+      drawArcher(g, a.x, a.y, a.aimAngle, isPlayer, {
         scale: (a.radius / ARCHER_RADIUS) * popScale,
         flash,
         recoil: recoil * 5,
         bob: bob * popScale,
+        outline: isPlayer,
       });
 
-      // Gold pulsing spawn-protection ring.
+      // Pulsing spawn-protection ring.
       if (a.protection > 0) {
         const pulse = Math.sin(timeMs * 0.02);
         g.lineStyle(4, COLORS.protect, 0.65 + 0.35 * pulse);
-        g.strokeCircle(a.x, a.y, 31 * popScale + pulse * 2.5);
+        g.strokeCircle(a.x, a.y, 33 * popScale + pulse * 2.5);
       }
 
-      // HP bar.
-      const ratio = Math.max(0, Math.min(1, a.hp / a.stats.maxHp));
-      const bw = 46;
-      const bh = 7;
-      const bx = a.x - bw / 2;
-      const barY = a.y - a.radius - 24;
-      g.fillStyle(COLORS.hpBack, 0.75);
-      g.fillRoundedRect(bx - 1.5, barY - 1.5, bw + 3, bh + 3, 4);
-      if (ratio > 0) {
-        g.fillStyle(a.id === this.playerId ? COLORS.hpPlayer : COLORS.hpBot, 1);
-        g.fillRoundedRect(bx, barY, Math.max(bh, bw * ratio), bh, 3.5);
+      // Segmented HP bar (5 chunks) — green for you, red for bots.
+      const ratio = clamp(a.hp / a.stats.maxHp, 0, 1);
+      const barY = a.y - a.radius - 30;
+      const bx = a.x - HP_BAR_W / 2;
+      g.fillStyle(COLORS.hpBack, 0.62);
+      g.fillRoundedRect(bx - 2.5, barY - 2.5, HP_BAR_W + 5, HP_BAR_H + 5, 5);
+      const segW = (HP_BAR_W - HP_BAR_GAP * (HP_SEGMENTS - 1)) / HP_SEGMENTS;
+      const filled = ratio * HP_SEGMENTS;
+      const barColor = isPlayer ? COLORS.hpPlayer : COLORS.hpBot;
+      for (let i = 0; i < HP_SEGMENTS; i++) {
+        const f = clamp(filled - i, 0, 1);
+        if (f <= 0) continue;
+        const w = segW * f;
+        g.fillStyle(barColor, 1);
+        g.fillRoundedRect(bx + i * (segW + HP_BAR_GAP), barY, Math.max(2, w), HP_BAR_H, Math.min(3, w / 2));
       }
 
       // Rotating gold crown for the current leader.
@@ -215,22 +258,20 @@ export class WorldRenderer {
           const c = Math.cos(ang);
           const s = Math.sin(ang);
           g.fillTriangle(
-            a.x + c * 43,
-            a.y + s * 43,
-            a.x + c * 31 - s * 6.5,
-            a.y + s * 31 + c * 6.5,
-            a.x + c * 31 + s * 6.5,
-            a.y + s * 31 - c * 6.5,
+            a.x + c * 46,
+            a.y + s * 46,
+            a.x + c * 33 - s * 7,
+            a.y + s * 33 + c * 7,
+            a.x + c * 33 + s * 7,
+            a.y + s * 33 - c * 7,
           );
         }
       }
 
-      // Name + level label.
+      // Name label ("你" in green, bots in white).
       if (label) {
         label.setVisible(true);
-        label.setPosition(a.x, barY - 6);
-        const text = `${a.name} Lv.${a.level}`;
-        if (label.text !== text) label.setText(text);
+        label.setPosition(a.x, barY - 8);
       }
     }
 
@@ -239,23 +280,51 @@ export class WorldRenderer {
       const len = Math.hypot(arrow.vx, arrow.vy) || 1;
       const dx = arrow.vx / len;
       const dy = arrow.vy / len;
-      const tailX = arrow.x - dx * 20;
-      const tailY = arrow.y - dy * 20;
-      const tipX = arrow.x + dx * 8;
-      const tipY = arrow.y + dy * 8;
+      const tailX = arrow.x - dx * 22;
+      const tailY = arrow.y - dy * 22;
+      const tipX = arrow.x + dx * 9;
+      const tipY = arrow.y + dy * 9;
       const color = arrow.ownerId === this.playerId ? COLORS.arrowPlayer : COLORS.arrowBot;
-      g.lineStyle(4, color, 0.95);
+      g.lineStyle(5, color, 1);
       g.lineBetween(tailX, tailY, tipX, tipY);
       g.fillStyle(color, 1);
       g.fillTriangle(
-        tipX + dx * 5,
-        tipY + dy * 5,
-        tipX - dy * 5,
-        tipY + dx * 5,
-        tipX + dy * 5,
-        tipY - dx * 5,
+        tipX + dx * 6,
+        tipY + dy * 6,
+        tipX - dy * 5.5,
+        tipY + dx * 5.5,
+        tipX + dy * 5.5,
+        tipY - dx * 5.5,
       );
     }
+  }
+
+  private clampX(x: number): number {
+    const half = ARENA_W / 2 / WORLD_ZOOM;
+    return clamp(x, half, ARENA_W - half);
+  }
+
+  private clampY(y: number): number {
+    const half = ARENA_H / 2 / WORLD_ZOOM;
+    return clamp(y, half, ARENA_H - half);
+  }
+
+  private applyCamera(): void {
+    this.container.setPosition(800 - this.camX * WORLD_ZOOM, 450 - this.camY * WORLD_ZOOM);
+  }
+
+  private updateCamera(dtSec: number): void {
+    const player = this.state.archers.find((a) => !a.isBot);
+    if (player && player.alive) {
+      this.lastFocusX = this.clampX(player.x);
+      this.lastFocusY = this.clampY(player.y);
+      this.hasFocus = true;
+    }
+    if (!this.hasFocus) return;
+    const k = dtSec > 0 ? 1 - Math.exp(-dtSec * 9) : 0;
+    this.camX += (this.lastFocusX - this.camX) * k;
+    this.camY += (this.lastFocusY - this.camY) * k;
+    this.applyCamera();
   }
 
   private tickMap(map: Map<number, number>, dtSec: number): void {
@@ -297,28 +366,25 @@ export class WorldRenderer {
   }
 
   private drawStatic(g: Phaser.GameObjects.Graphics): void {
-    g.fillStyle(COLORS.floor, 1);
+    // Tan floor + faint grid.
+    g.fillStyle(COLORS.ground, 1);
     g.fillRect(0, 0, ARENA_W, ARENA_H);
-
-    g.lineStyle(1, COLORS.grid, 1);
+    g.lineStyle(2, COLORS.groundGrid, 0.06);
     for (let x = 80; x < ARENA_W; x += 80) g.lineBetween(x, 0, x, ARENA_H);
     for (let y = 80; y < ARENA_H; y += 80) g.lineBetween(0, y, ARENA_W, y);
 
-    g.lineStyle(2, COLORS.grid, 1);
-    g.strokeCircle(ARENA_W / 2, ARENA_H / 2, 130);
+    // Centre ring + arena frame.
+    g.lineStyle(5, 0xffffff, 0.14);
+    g.strokeCircle(ARENA_W / 2, ARENA_H / 2, 140);
+    g.lineStyle(14, COLORS.arenaBorder, 1);
+    g.strokeRect(7, 7, ARENA_W - 14, ARENA_H - 14);
+    g.lineStyle(3, 0xffffff, 0.12);
+    g.strokeRect(16, 16, ARENA_W - 32, ARENA_H - 32);
 
-    g.lineStyle(4, COLORS.arenaBorder, 1);
-    g.strokeRect(2, 2, ARENA_W - 4, ARENA_H - 4);
-
-    for (const o of this.state.obstacles) {
-      g.fillStyle(0x000000, 0.3);
-      g.fillRoundedRect(o.x + 4, o.y + 7, o.w, o.h, 10);
-      g.fillStyle(COLORS.obstacleFill, 1);
-      g.fillRoundedRect(o.x, o.y, o.w, o.h, 10);
-      g.fillStyle(0xffffff, 0.06);
-      g.fillRoundedRect(o.x + 5, o.y + 5, o.w - 10, Math.min(14, o.h * 0.25), 6);
-      g.lineStyle(3, COLORS.obstacleStroke, 1);
-      g.strokeRoundedRect(o.x, o.y, o.w, o.h, 10);
+    // Chunky blocks (cyan X / green checker hedge / pink slab).
+    for (let i = 0; i < this.state.obstacles.length; i++) {
+      const o = this.state.obstacles[i];
+      drawBlock(g, o.x, o.y, o.w, o.h, blockStyleFor(i));
     }
   }
 }

@@ -10,17 +10,18 @@ export interface ArcherSpriteOptions {
   recoil?: number;
   /** Vertical bob offset in units (walk bob). */
   bob?: number;
+  /** Bright white rim so the player's own archer pops out from bots and blocks. */
+  outline?: boolean;
   primary?: number;
   dark?: number;
 }
 
-/** Visual radius multiplier over the 20-unit collision radius (reads better on phones). */
-const VISUAL_SCALE = 1.15;
+/** Visual radius multiplier over the 20-unit collision radius (close to the 弓箭手大作战 hero size). */
+const VISUAL_SCALE = 1.3;
 
 /**
- * Top-down hooded archer, adapted from the reference clones' look:
- * shadow, pointed hood, coloured body, quiver on the back, bow arc + string in
- * front, and two eyes that show the facing direction.
+ * Top-down hooded archer: shadow, pointed hood, coloured body, quiver on the
+ * back, bow arc + string in front, and two eyes that show the facing direction.
  */
 export function drawArcher(
   g: Phaser.GameObjects.Graphics,
@@ -40,8 +41,8 @@ export function drawArcher(
   const by = y + (opts.bob ?? 0);
 
   // Ground shadow (not bobbed).
-  g.fillStyle(0x000000, 0.3);
-  g.fillEllipse(x, y + 9 * s, 46 * s, 26 * s);
+  g.fillStyle(0x2a1c0c, 0.28);
+  g.fillEllipse(x, y + 10 * s, 50 * s, 28 * s);
 
   // Hood tip pointing behind the facing direction.
   g.fillStyle(dark, 1);
@@ -59,6 +60,12 @@ export function drawArcher(
   g.fillCircle(x, by, 21 * s);
   g.fillStyle(primary, 1);
   g.fillCircle(x, by, 17.5 * s);
+
+  // White outline marks the player's own archer.
+  if (opts.outline && !opts.flash) {
+    g.lineStyle(3.5 * s, 0xffffff, 0.95);
+    g.strokeCircle(x, by, 21 * s);
+  }
 
   // Quiver slung on the back.
   g.lineStyle(6 * s, COLORS.quiver, 1);
@@ -80,7 +87,7 @@ export function drawArcher(
   g.beginPath();
   g.arc(bx, bby, bowR, a0, a1, false);
   g.strokePath();
-  g.lineStyle(1.5 * s, COLORS.bowString, 0.85);
+  g.lineStyle(1.5 * s, COLORS.bowString, 0.9);
   g.lineBetween(
     bx + Math.cos(a0) * bowR,
     bby + Math.sin(a0) * bowR,
@@ -92,9 +99,9 @@ export function drawArcher(
   const ex = x + fx * 10 * s;
   const ey = by + fy * 10 * s;
   g.fillStyle(0xffffff, 1);
-  g.fillCircle(ex + rx * 6.5 * s, ey + ry * 6.5 * s, 4 * s);
-  g.fillCircle(ex - rx * 6.5 * s, ey - ry * 6.5 * s, 4 * s);
+  g.fillCircle(ex + rx * 6.5 * s, ey + ry * 6.5 * s, 4.2 * s);
+  g.fillCircle(ex - rx * 6.5 * s, ey - ry * 6.5 * s, 4.2 * s);
   g.fillStyle(COLORS.eyePupil, 1);
-  g.fillCircle(ex + fx * 1.6 * s + rx * 6.5 * s, ey + fy * 1.6 * s + ry * 6.5 * s, 2 * s);
-  g.fillCircle(ex + fx * 1.6 * s - rx * 6.5 * s, ey + fy * 1.6 * s - ry * 6.5 * s, 2 * s);
+  g.fillCircle(ex + fx * 1.6 * s + rx * 6.5 * s, ey + fy * 1.6 * s + ry * 6.5 * s, 2.1 * s);
+  g.fillCircle(ex + fx * 1.6 * s - rx * 6.5 * s, ey + fy * 1.6 * s - ry * 6.5 * s, 2.1 * s);
 }

@@ -27,7 +27,7 @@ export class PauseOverlay {
 
   constructor(scene: Phaser.Scene, group: ButtonGroup, handlers: PauseHandlers) {
     this.backdrop = scene.add.graphics().setDepth(70).setVisible(false);
-    this.backdrop.fillStyle(0x05080d, 0.62);
+    this.backdrop.fillStyle(0x140e07, 0.62);
     this.backdrop.fillRect(0, 0, 1600, 900);
 
     this.title = scene.add
@@ -35,13 +35,21 @@ export class PauseOverlay {
         fontFamily: UI.font,
         fontSize: '68px',
         fontStyle: 'bold',
-        color: UI.text,
+        color: '#ffffff',
+        stroke: UI.textStroke,
+        strokeThickness: 12,
       })
       .setOrigin(0.5, 0.5)
       .setDepth(71)
       .setVisible(false);
 
-    const make = (index: number, label: string, variant: 'primary' | 'normal', onClick: () => void): Button =>
+    const make = (
+      index: number,
+      label: string,
+      variant: 'primary' | 'light',
+      color: string,
+      onClick: () => void,
+    ): Button =>
       new Button(scene, {
         x: BTN_X,
         y: BTN_Y0 + index * (BTN_H + BTN_GAP),
@@ -50,14 +58,14 @@ export class PauseOverlay {
         radius: 24,
         variant,
         depth: 72,
-        lines: [{ text: label, fontSize: 40, color: UI.text, bold: true }],
+        lines: [{ text: label, fontSize: 40, color, bold: true }],
         onClick,
       });
 
-    const resume = make(0, '继续', 'primary', handlers.onResume);
-    const restart = make(1, '重新开始', 'normal', handlers.onRestart);
-    const title = make(2, '返回标题', 'normal', handlers.onTitle);
-    this.soundButton = make(3, '音效：开', 'normal', handlers.onToggleSound);
+    const resume = make(0, '继续', 'primary', UI.text, handlers.onResume);
+    const restart = make(1, '重新开始', 'light', UI.ink, handlers.onRestart);
+    const title = make(2, '返回标题', 'light', UI.ink, handlers.onTitle);
+    this.soundButton = make(3, '音效：开', 'light', UI.ink, handlers.onToggleSound);
 
     this.layer = group.addLayer([resume, restart, title, this.soundButton]);
     this.layer.setVisible(false);
@@ -65,7 +73,7 @@ export class PauseOverlay {
 
   setSoundLabel(muted: boolean): void {
     const lines: ButtonLine[] = [
-      { text: muted ? '音效：关' : '音效：开', fontSize: 40, color: UI.text, bold: true },
+      { text: muted ? '音效：关' : '音效：开', fontSize: 40, color: UI.ink, bold: true },
     ];
     this.soundButton.setLines(lines);
   }
