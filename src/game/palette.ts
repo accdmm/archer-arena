@@ -10,6 +10,17 @@ export const COLORS = {
   beanGlow: 0x2f9bff,
   beanHighlight: 0xe8f8ff,
 
+  // Heal orbs (green orbs with a white cross)
+  healCore: 0x5fe08a,
+  healGlow: 0x2fbf5f,
+  healHighlight: 0xeafff0,
+
+  // Shield / frost overlays
+  shieldRing: 0x7fe9ff,
+  frost: 0x9fe6ff,
+  ringExplode: 0xffa53d,
+  ringShield: 0x7fe9ff,
+
   // Player (gold) vs bots (red)
   player: 0xffd23f,
   playerDark: 0xb37c0c,
@@ -58,6 +69,9 @@ export const UI = {
   textAccent: '#8fe8ff',
   textDanger: '#ff6b6b',
   textPlayer: '#6cf58a',
+  textHeal: '#7df59b',
+  textExp: '#ffe27a',
+  textOrb: '#a8ecff',
   textStroke: '#3a2a16',
 
   // Text on light (white cards / tan backgrounds)

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { ARROW_SPEED, MULTISHOT_SPREAD } from '../src/sim/config';
+import { ARENA_W, ARROW_SPEED, MULTISHOT_SPREAD } from '../src/sim/config';
 import { stepMatch } from '../src/sim/match';
 import type { Arrow, Archer, MatchState } from '../src/sim/types';
 import { computeStats } from '../src/sim/upgrades';
@@ -35,6 +35,11 @@ function addArrow(state: MatchState, o: Partial<Arrow> = {}): Arrow {
     ricochet: 0,
     rangeLeft: 520,
     hitIds: [],
+    explosive: 0,
+    split: 0,
+    slow: 0,
+    lifesteal: 0,
+    isSplit: false,
     ...o,
   };
   state.arrows.push(arrow);
@@ -89,12 +94,14 @@ describe('auto-aim and shooting', () => {
     expect(state.archers[0].targetId).toBe(target.id);
   });
 
-  test('fires every fireInterval seconds', () => {
+  test('fires every fireInterval seconds (0.7s)', () => {
     const state = soloState();
     addTarget(state, { x: 800 + 500 });
-    stepN(state, ZERO, 60);
-    const shots = state.events.filter((e) => e.type === 'shot' && e.archerId === 0);
-    expect(shots).toHaveLength(2);
+    stepMatch(state, ZERO); // tick 1: first shot
+    stepN(state, ZERO, 41); // ticks 2..42: still cooling down
+    expect(state.events.filter((e) => e.type === 'shot' && e.archerId === 0)).toHaveLength(1);
+    stepMatch(state, ZERO); // tick 43: 0.7s later
+    expect(state.events.filter((e) => e.type === 'shot' && e.archerId === 0)).toHaveLength(2);
   });
 
   test('multishot fires a fan of arrows 10° apart', () => {
@@ -120,20 +127,20 @@ describe('auto-aim and shooting', () => {
 describe('arrow flight', () => {
   test('removed at the wall without ricochet', () => {
     const state = soloState();
-    addArrow(state, { x: 1590, y: 450, vx: ARROW_SPEED });
+    addArrow(state, { x: ARENA_W - 10, y: 450, vx: ARROW_SPEED });
     stepMatch(state, ZERO);
     expect(state.arrows).toHaveLength(0);
   });
 
   test('bounces off the wall and consumes one ricochet', () => {
     const state = soloState();
-    addArrow(state, { x: 1590, y: 450, vx: ARROW_SPEED, ricochet: 1 });
+    addArrow(state, { x: ARENA_W - 10, y: 450, vx: ARROW_SPEED, ricochet: 1 });
     stepMatch(state, ZERO);
     expect(state.arrows).toHaveLength(1);
     const arrow = state.arrows[0];
     expect(arrow.vx).toBeCloseTo(-ARROW_SPEED);
     expect(arrow.ricochet).toBe(0);
-    expect(arrow.x).toBeCloseTo(1600 - (1590 + ARROW_SPEED / 60 - 1600));
+    expect(arrow.x).toBeCloseTo(ARENA_W - (ARENA_W - 10 + ARROW_SPEED / 60 - ARENA_W));
     expect(state.events.some((e) => e.type === 'bounce')).toBe(true);
   });
 
@@ -219,12 +226,31 @@ describe('arrow hits', () => {
     expect(target.alive).toBe(false);
     expect(target.exp).toBe(60);
     expect(player.kills).toBe(1);
-    // 30 stolen + 30 kill bonus = 60 exp -> level 2 (cost 50), 10 left over
+    // 30 stolen + (30 + 15 × level 1) kill bonus = 75 exp -> level 2 (cost 50), 25 left over
     expect(player.level).toBe(2);
-    expect(player.exp).toBe(10);
+    expect(player.exp).toBe(25);
     expect(state.status).toBe('choosing');
+    expect(
+      state.events.some((e) => e.type === 'expGain' && e.archerId === 0 && e.amount === 75),
+    ).toBe(true);
     expect(target.respawnTimer).toBeGreaterThanOrEqual(2);
     expect(target.respawnTimer).toBeLessThanOrEqual(3);
     expect(state.events.some((e) => e.type === 'kill' && e.victimId === target.id)).toBe(true);
+  });
+
+  test('kill exp scales with the victim level: 30 + 15 × level', () => {
+    const state = soloState();
+    const player = state.archers[0];
+    player.fireCooldown = 9999;
+    const target = addTarget(state, { hp: 10, level: 4 });
+    addArrow(state, { x: 900, y: 450, vx: ARROW_SPEED, ownerId: 0 });
+    stepN(state, ZERO, 10);
+    expect(target.alive).toBe(false);
+    // 30 + 15 × 4 = 90 exp -> level 2 (cost 50), 40 left over
+    expect(player.level).toBe(2);
+    expect(player.exp).toBe(40);
+    expect(
+      state.events.some((e) => e.type === 'expGain' && e.archerId === 0 && e.amount === 90),
+    ).toBe(true);
   });
 });

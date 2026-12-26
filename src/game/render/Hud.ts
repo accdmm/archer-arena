@@ -186,6 +186,12 @@ export class Hud {
       g.fillRect(ax + o.x * MAP_S, ay + o.y * MAP_S, o.w * MAP_S, o.h * MAP_S);
     }
 
+    // Heal orbs: small green dots.
+    for (const h of state.healOrbs) {
+      g.fillStyle(0x45d96a, 1);
+      g.fillCircle(ax + h.x * MAP_S, ay + h.y * MAP_S, 3.4);
+    }
+
     // Archers: bots red dots, you a bigger gold dot with white rim.
     for (const a of state.archers) {
       if (!a.alive || a.id === playerId) continue;

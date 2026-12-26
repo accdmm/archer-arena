@@ -20,7 +20,13 @@ export type UpgradeId =
   | 'ricochet'
   | 'speed'
   | 'maxHp'
-  | 'regen';
+  | 'regen'
+  | 'explosive'
+  | 'split'
+  | 'slow'
+  | 'lifesteal'
+  | 'shield'
+  | 'killHeal';
 
 export type UpgradeStacks = Partial<Record<UpgradeId, number>>;
 
@@ -33,9 +39,59 @@ export interface ArcherStats {
   speed: number;
   maxHp: number;
   regen: number;
+  /** Explosion damage as a fraction of the arrow's damage (0 = no explosion). */
+  explosive: number;
+  /** Number of split arrows spawned on hit (0 = no split). */
+  split: number;
+  /** Movement slow applied on hit, 0..1 (0 = none). */
+  slow: number;
+  /** Fraction of dealt damage healed back to the owner (0 = none). */
+  lifesteal: number;
+  /** Maximum shield layers (0 = no shield). */
+  shieldMax: number;
+  /** HP healed to the killer on a kill (0 = none). */
+  killHeal: number;
 }
 
-export type BotMode = 'seek' | 'fight' | 'flee' | 'evade';
+/** Cosmetic look: a 一二 / 布布 species plus a hat and an accessory. */
+export type Species = 'yier' | 'bubu';
+
+export type HatId =
+  | 'none'
+  | 'topHat'
+  | 'partyHat'
+  | 'strawHat'
+  | 'mushroomCap'
+  | 'bow'
+  | 'bunnyEars'
+  | 'catEars'
+  | 'beanie'
+  | 'gradCap'
+  | 'cowboyHat'
+  | 'flowerCrown';
+
+export type AccessoryId =
+  | 'none'
+  | 'glasses'
+  | 'sunglasses'
+  | 'scarf'
+  | 'flower'
+  | 'headphones'
+  | 'mask'
+  | 'bowTie'
+  | 'eyepatch'
+  | 'bandaid'
+  | 'monocle'
+  | 'starHairpin'
+  | 'wings';
+
+export interface ArcherLook {
+  species: Species;
+  hat: HatId;
+  accessory: AccessoryId;
+}
+
+export type BotMode = 'seek' | 'fight' | 'flee' | 'heal' | 'evade';
 
 export interface BotState {
   mode: BotMode;
@@ -79,6 +135,16 @@ export interface Archer {
   /** Current auto-aim target (null when none in range / line of sight). */
   targetId: number | null;
   ai: BotState | null;
+  /** Seconds of slow left (>0 = slowed). */
+  slowTimer: number;
+  /** Slow strength while slowTimer > 0, 0..1. */
+  slowRatio: number;
+  /** Current shield layers (each blocks one hit). */
+  shield: number;
+  /** Seconds accumulated toward the next shield layer. */
+  shieldTimer: number;
+  /** Cosmetic species + hat + accessory, rolled from the match seed. */
+  look: ArcherLook;
 }
 
 export interface Arrow {
@@ -93,6 +159,16 @@ export interface Arrow {
   ricochet: number;
   rangeLeft: number;
   hitIds: number[];
+  /** Explosion damage fraction (0 = none). */
+  explosive: number;
+  /** Split arrows spawned on the first hit (0 = none). */
+  split: number;
+  /** Slow applied on hit, 0..1 (0 = none). */
+  slow: number;
+  /** Lifesteal fraction for the owner (0 = none). */
+  lifesteal: number;
+  /** True for split offshoots (they never split again). */
+  isSplit: boolean;
 }
 
 export interface Bean {
@@ -102,17 +178,29 @@ export interface Bean {
   value: number;
 }
 
+export interface HealOrb {
+  id: number;
+  x: number;
+  y: number;
+  amount: number;
+}
+
 export type Obstacle = Rect;
 
 export type SimEvent =
   | { type: 'shot'; archerId: number; x: number; y: number; angle: number }
   | { type: 'hit'; archerId: number; by: number; damage: number; x: number; y: number }
   | { type: 'bounce'; x: number; y: number }
+  | { type: 'explode'; x: number; y: number; radius: number }
+  | { type: 'shield'; archerId: number; x: number; y: number }
+  | { type: 'shieldGain'; archerId: number; x: number; y: number }
   | { type: 'kill'; killerId: number; victimId: number; x: number; y: number }
   | { type: 'respawn'; archerId: number; x: number; y: number }
   | { type: 'levelUp'; archerId: number; level: number; x: number; y: number }
   | { type: 'upgradeChosen'; archerId: number; upgrade: UpgradeId }
   | { type: 'pickup'; archerId: number; value: number; x: number; y: number }
+  | { type: 'heal'; archerId: number; amount: number; x: number; y: number }
+  | { type: 'expGain'; archerId: number; amount: number; x: number; y: number }
   | { type: 'matchEnded' };
 
 export interface MatchState {
@@ -126,10 +214,12 @@ export interface MatchState {
   archers: Archer[];
   arrows: Arrow[];
   beans: Bean[];
+  healOrbs: HealOrb[];
   obstacles: Obstacle[];
   /** Pending upgrade choices for the player; [0] is the active choice while status === 'choosing'. */
   upgradeQueue: UpgradeId[][];
   events: SimEvent[];
   beanTimer: number;
+  healTimer: number;
   nextId: number;
 }

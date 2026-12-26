@@ -6,7 +6,7 @@ import { COLORS, UI } from '../palette';
 import { drawArcher } from './archerSprite';
 import { blockStyleFor, drawBlock } from './blocks';
 
-/** Camera zoom over the fixed 1600x900 arena: bigger characters and blocks, camera follows the player. */
+/** Camera zoom over the fixed 2400x1350 arena: bigger characters and blocks, camera follows the player. */
 export const WORLD_ZOOM = 1.75;
 
 const POP_TIME = 0.25;
@@ -41,6 +41,18 @@ interface Particle {
   color: number;
 }
 
+interface Floater {
+  text: Phaser.GameObjects.Text;
+  x: number;
+  y: number;
+  life: number;
+  maxLife: number;
+  scale: number;
+}
+
+const FLOATER_LIFE = 0.9;
+const FLOATER_RISE = 36; // world units / s
+
 function clamp(v: number, lo: number, hi: number): number {
   return v < lo ? lo : v > hi ? hi : v;
 }
@@ -66,6 +78,7 @@ export class WorldRenderer {
 
   private rings: Ring[] = [];
   private particles: Particle[] = [];
+  private floaters: Floater[] = [];
   private readonly flash = new Map<number, number>();
   private readonly recoil = new Map<number, number>();
   private readonly pop = new Map<number, number>();
@@ -138,6 +151,32 @@ export class WorldRenderer {
       case 'levelUp':
         this.addRing(ev.x, ev.y, 120, 0.55, COLORS.ringLevelUp, 5, false);
         break;
+      case 'explode':
+        this.addRing(ev.x, ev.y, ev.radius, 0.3, COLORS.ringExplode, 6, false);
+        this.addRing(ev.x, ev.y, ev.radius * 0.6, 0.22, 0xfff1c9, 4, false);
+        this.spawnDebris(ev.x, ev.y, 0xffa53d);
+        break;
+      case 'shield':
+        this.addRing(ev.x, ev.y, 48, 0.26, COLORS.ringShield, 4, false);
+        break;
+      case 'shieldGain':
+        this.addRing(ev.x, ev.y, 42, 0.34, COLORS.ringShield, 3, false);
+        break;
+      case 'expGain':
+        if (ev.archerId === this.playerId) {
+          this.addFloater(ev.x, ev.y - 34, `+${ev.amount} 经验`, UI.textExp, 24);
+        }
+        break;
+      case 'pickup':
+        if (ev.archerId === this.playerId) {
+          this.addFloater(ev.x, ev.y - 28, `+${ev.value}`, UI.textOrb, 22);
+        }
+        break;
+      case 'heal':
+        if (ev.archerId === this.playerId) {
+          this.addFloater(ev.x, ev.y - 34, `+${ev.amount}`, UI.textHeal, 26);
+        }
+        break;
       default:
         break;
     }
@@ -164,6 +203,20 @@ export class WorldRenderer {
     }
     this.particles = this.particles.filter((p) => p.life > 0);
 
+    for (const f of this.floaters) {
+      f.life -= dtSec;
+      f.y -= FLOATER_RISE * dtSec;
+      const a = clamp(f.life / (f.maxLife * 0.45), 0, 1);
+      f.text.setPosition(f.x, f.y);
+      f.text.setAlpha(a);
+      f.text.setScale(f.scale * (1.12 - 0.12 * clamp(f.life / f.maxLife, 0, 1)));
+    }
+    const expired = this.floaters.filter((f) => f.life <= 0);
+    if (expired.length > 0) {
+      for (const f of expired) f.text.destroy();
+      this.floaters = this.floaters.filter((f) => f.life > 0);
+    }
+
     const g = this.dyn;
     g.clear();
 
@@ -176,6 +229,20 @@ export class WorldRenderer {
       g.fillCircle(b.x, b.y, 8.5);
       g.fillStyle(COLORS.beanHighlight, 1);
       g.fillCircle(b.x - 2.8, b.y - 2.8, 2.8);
+    }
+
+    // --- Heal orbs (green orbs with a white cross) -----------------------------
+    for (const h of this.state.healOrbs) {
+      const pulse = 1 + 0.16 * Math.sin(timeMs * 0.006 + h.id * 1.3);
+      g.fillStyle(COLORS.healGlow, 0.26);
+      g.fillCircle(h.x, h.y, 19 * pulse);
+      g.fillStyle(COLORS.healCore, 1);
+      g.fillCircle(h.x, h.y, 10);
+      g.fillStyle(COLORS.healHighlight, 0.95);
+      g.fillCircle(h.x - 3, h.y - 3, 2.6);
+      g.fillStyle(0xffffff, 1);
+      g.fillRoundedRect(h.x - 5, h.y - 1.7, 10, 3.4, 1.5);
+      g.fillRoundedRect(h.x - 1.7, h.y - 5, 3.4, 10, 1.5);
     }
 
     // --- Expanding rings (below units) ---------------------------------------
@@ -223,13 +290,26 @@ export class WorldRenderer {
         recoil: recoil * 5,
         bob: bob * popScale,
         outline: isPlayer,
+        look: a.look,
       });
+
+      // Frozen tint while slowed (寒冰箭).
+      if (a.slowTimer > 0 && !flash) {
+        g.fillStyle(COLORS.frost, 0.32);
+        g.fillCircle(a.x, a.y, 22 * popScale);
+      }
 
       // Pulsing spawn-protection ring.
       if (a.protection > 0) {
         const pulse = Math.sin(timeMs * 0.02);
         g.lineStyle(4, COLORS.protect, 0.65 + 0.35 * pulse);
-        g.strokeCircle(a.x, a.y, 33 * popScale + pulse * 2.5);
+        g.strokeCircle(a.x, a.y, 40 * popScale + pulse * 2.5);
+      }
+
+      // Shield layers: one cyan ring per layer.
+      for (let i = 0; i < a.shield; i++) {
+        g.lineStyle(3.6, COLORS.shieldRing, 0.82 - i * 0.16);
+        g.strokeCircle(a.x, a.y, 39 * popScale + i * 6.5);
       }
 
       // Segmented HP bar (5 chunks) — green for you, red for bots.
@@ -258,12 +338,12 @@ export class WorldRenderer {
           const c = Math.cos(ang);
           const s = Math.sin(ang);
           g.fillTriangle(
-            a.x + c * 46,
-            a.y + s * 46,
-            a.x + c * 33 - s * 7,
-            a.y + s * 33 + c * 7,
-            a.x + c * 33 + s * 7,
-            a.y + s * 33 - c * 7,
+            a.x + c * 56,
+            a.y + s * 56,
+            a.x + c * 42 - s * 7.5,
+            a.y + s * 42 + c * 7.5,
+            a.x + c * 42 + s * 7.5,
+            a.y + s * 42 - c * 7.5,
           );
         }
       }
@@ -280,22 +360,35 @@ export class WorldRenderer {
       const len = Math.hypot(arrow.vx, arrow.vy) || 1;
       const dx = arrow.vx / len;
       const dy = arrow.vy / len;
-      const tailX = arrow.x - dx * 22;
-      const tailY = arrow.y - dy * 22;
-      const tipX = arrow.x + dx * 9;
-      const tipY = arrow.y + dy * 9;
+      const small = arrow.isSplit;
+      const tailLen = small ? 14 : 22;
+      const tipLen = small ? 7 : 9;
+      const tailX = arrow.x - dx * tailLen;
+      const tailY = arrow.y - dy * tailLen;
+      const tipX = arrow.x + dx * tipLen;
+      const tipY = arrow.y + dy * tipLen;
       const color = arrow.ownerId === this.playerId ? COLORS.arrowPlayer : COLORS.arrowBot;
-      g.lineStyle(5, color, 1);
+      g.lineStyle(small ? 3.5 : 5, color, 1);
       g.lineBetween(tailX, tailY, tipX, tipY);
       g.fillStyle(color, 1);
+      const head = small ? 4.5 : 6;
       g.fillTriangle(
-        tipX + dx * 6,
-        tipY + dy * 6,
-        tipX - dy * 5.5,
-        tipY + dx * 5.5,
-        tipX + dy * 5.5,
-        tipY - dx * 5.5,
+        tipX + dx * head,
+        tipY + dy * head,
+        tipX - dy * (head - 0.5),
+        tipY + dx * (head - 0.5),
+        tipX + dy * (head - 0.5),
+        tipY - dx * (head - 0.5),
       );
+      // Mechanic markers near the tip: orange for explosive, cyan for slow.
+      if (arrow.explosive > 0) {
+        g.fillStyle(COLORS.ringExplode, 1);
+        g.fillCircle(tailX + dx * 10, tailY + dy * 10, 4);
+      }
+      if (arrow.slow > 0) {
+        g.fillStyle(COLORS.frost, 1);
+        g.fillCircle(tailX + dx * (arrow.explosive > 0 ? 19 : 10), tailY + dy * (arrow.explosive > 0 ? 19 : 10), 3.6);
+      }
     }
   }
 
@@ -345,6 +438,22 @@ export class WorldRenderer {
     pulse: boolean,
   ): void {
     this.rings.push({ x, y, maxR, life, maxLife: life, color, width, pulse });
+  }
+
+  /** Floating world-space text (e.g. "+45 经验", "+30") that rises and fades. */
+  private addFloater(x: number, y: number, label: string, color: string, fontSize: number): void {
+    if (this.floaters.length >= 24) return;
+    const text = this.scene.add.text(x, y, label, {
+      fontFamily: UI.font,
+      fontSize: `${fontSize}px`,
+      fontStyle: 'bold',
+      color,
+      stroke: UI.textStroke,
+      strokeThickness: 5,
+    });
+    text.setOrigin(0.5, 0.5);
+    this.container.add(text);
+    this.floaters.push({ text, x, y, life: FLOATER_LIFE, maxLife: FLOATER_LIFE, scale: 1 });
   }
 
   private spawnDebris(x: number, y: number, color: number): void {

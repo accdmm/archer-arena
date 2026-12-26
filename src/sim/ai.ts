@@ -93,6 +93,19 @@ function nearestBean(state: MatchState, bot: Archer): { x: number; y: number } |
   return best;
 }
 
+function nearestHealOrb(state: MatchState, bot: Archer): { x: number; y: number } | null {
+  let best: { x: number; y: number } | null = null;
+  let bestD = Infinity;
+  for (const h of state.healOrbs) {
+    const d = Math.hypot(h.x - bot.x, h.y - bot.y);
+    if (d < bestD) {
+      bestD = d;
+      best = h;
+    }
+  }
+  return best;
+}
+
 /** Decides the bot's movement intent and its (reaction-delayed) target each tick. */
 export function botThink(state: MatchState, bot: Archer, dt: number): void {
   const ai = bot.ai;
@@ -140,8 +153,21 @@ export function botThink(state: MatchState, bot: Archer, dt: number): void {
     }
   }
 
-  // 3) Low HP: back away from the nearest visible enemy.
+  // 3) Low HP: head for the nearest heal orb, else back away from the nearest visible enemy.
   if (bot.hp / bot.stats.maxHp < FLEE_HP_RATIO) {
+    const orb = nearestHealOrb(state, bot);
+    if (orb) {
+      let dx = orb.x - bot.x;
+      let dy = orb.y - bot.y;
+      const d = Math.hypot(dx, dy) || 1;
+      dx /= d;
+      dy /= d;
+      const av = avoidObstacles(state, bot, dx, dy);
+      ai.mode = 'heal';
+      bot.intentX = av.x;
+      bot.intentY = av.y;
+      return;
+    }
     const enemy = findTarget(state, bot);
     if (enemy) {
       let dx = bot.x - enemy.x;

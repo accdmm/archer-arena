@@ -6,9 +6,13 @@ import {
   BASE_HP,
   BASE_SPEED,
   BEAN_MAX,
+  HEAL_INITIAL,
+  INITIAL_SPAWN_MIN_DIST,
+  INITIAL_SPAWN_PROTECTION,
   MATCH_DURATION,
   OBSTACLE_COUNT,
 } from '../src/sim/config';
+import { ACCESSORY_IDS, HAT_IDS, SPECIES_IDS } from '../src/sim/cosmetics';
 import { circleRectOverlap } from '../src/sim/geometry';
 import { createMatch, stepMatch } from '../src/sim/match';
 import type { MatchState } from '../src/sim/types';
@@ -17,8 +21,9 @@ import { soloState, stepN, ZERO } from './helpers';
 function layout(state: MatchState) {
   return {
     obstacles: state.obstacles,
-    archers: state.archers.map((a) => ({ x: a.x, y: a.y })),
+    archers: state.archers.map((a) => ({ x: a.x, y: a.y, look: a.look })),
     beans: state.beans.map((b) => ({ x: b.x, y: b.y })),
+    healOrbs: state.healOrbs.map((h) => ({ x: h.x, y: h.y })),
   };
 }
 
@@ -46,10 +51,11 @@ describe('createMatch', () => {
     }
   });
 
-  test('spawns 8 obstacles and 24 exp beans clear of obstacles', () => {
+  test('spawns 16 obstacles, 36 exp beans and 2 heal orbs clear of obstacles', () => {
     const state = createMatch({ seed: 1, difficulty: 'normal' });
     expect(state.obstacles).toHaveLength(OBSTACLE_COUNT);
     expect(state.beans).toHaveLength(BEAN_MAX);
+    expect(state.healOrbs).toHaveLength(HEAL_INITIAL);
 
     for (const b of state.beans) {
       expect(b.value).toBe(10);
@@ -61,22 +67,51 @@ describe('createMatch', () => {
     }
   });
 
-  test('archers spawn inside the arena, clear of obstacles and apart from each other', () => {
-    const state = createMatch({ seed: 1, difficulty: 'normal' });
-    for (const a of state.archers) {
-      expect(a.x).toBeGreaterThanOrEqual(a.radius);
-      expect(a.x).toBeLessThanOrEqual(ARENA_W - a.radius);
-      expect(a.y).toBeGreaterThanOrEqual(a.radius);
-      expect(a.y).toBeLessThanOrEqual(ARENA_H - a.radius);
-      expect(state.obstacles.some((o) => circleRectOverlap(a.x, a.y, a.radius, o))).toBe(false);
-    }
-    for (let i = 0; i < state.archers.length; i++) {
-      for (let j = i + 1; j < state.archers.length; j++) {
-        const a = state.archers[i];
-        const b = state.archers[j];
-        expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(120);
+  test('archers spawn inside the arena, clear of obstacles and well apart', () => {
+    for (let seed = 1; seed <= 10; seed++) {
+      const state = createMatch({ seed, difficulty: 'normal' });
+      for (const a of state.archers) {
+        expect(a.x).toBeGreaterThanOrEqual(a.radius);
+        expect(a.x).toBeLessThanOrEqual(ARENA_W - a.radius);
+        expect(a.y).toBeGreaterThanOrEqual(a.radius);
+        expect(a.y).toBeLessThanOrEqual(ARENA_H - a.radius);
+        expect(state.obstacles.some((o) => circleRectOverlap(a.x, a.y, a.radius, o))).toBe(false);
+      }
+      for (let i = 0; i < state.archers.length; i++) {
+        for (let j = i + 1; j < state.archers.length; j++) {
+          const a = state.archers[i];
+          const b = state.archers[j];
+          expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(INITIAL_SPAWN_MIN_DIST);
+        }
       }
     }
+  });
+
+  test('everyone starts with 2s of spawn protection', () => {
+    const state = createMatch({ seed: 1, difficulty: 'normal' });
+    for (const a of state.archers) {
+      expect(a.protection).toBe(INITIAL_SPAWN_PROTECTION);
+    }
+  });
+
+  test('every archer gets a random 一二 / 布布 look with a hat and an accessory', () => {
+    const species = new Set<string>();
+    const hats = new Set<string>();
+    const accessories = new Set<string>();
+    for (let seed = 1; seed <= 6; seed++) {
+      const state = createMatch({ seed, difficulty: 'normal' });
+      for (const a of state.archers) {
+        expect(SPECIES_IDS).toContain(a.look.species);
+        expect(HAT_IDS).toContain(a.look.hat);
+        expect(ACCESSORY_IDS).toContain(a.look.accessory);
+        species.add(a.look.species);
+        hats.add(a.look.hat);
+        accessories.add(a.look.accessory);
+      }
+    }
+    expect(species.size).toBe(2);
+    expect(hats.size).toBeGreaterThan(4);
+    expect(accessories.size).toBeGreaterThan(4);
   });
 
   test('same seed reproduces the same layout, different seeds differ', () => {

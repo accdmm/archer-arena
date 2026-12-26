@@ -33,8 +33,8 @@ describe('respawn', () => {
     stepN(state, ZERO, 2);
     expect(bot.alive).toBe(true);
     expect(bot.hp).toBe(bot.stats.maxHp);
-    expect(bot.protection).toBeGreaterThan(0.9);
-    expect(bot.protection).toBeLessThanOrEqual(1);
+    expect(bot.protection).toBeGreaterThan(1.4);
+    expect(bot.protection).toBeLessThanOrEqual(1.5);
     expect(state.events.some((e) => e.type === 'respawn' && e.archerId === bot.id)).toBe(true);
   });
 
@@ -77,12 +77,14 @@ describe('respawn', () => {
     expect(bot.y).toBeLessThanOrEqual(ARENA_H - bot.radius);
   });
 
-  test('protection expires after 1 second', () => {
+  test('protection expires after 1.5 seconds', () => {
     const state = soloState();
     const bot = addDeadBot(state, { respawnTimer: 0.01 });
     stepN(state, ZERO, 2);
-    expect(bot.protection).toBeGreaterThan(0.9);
-    stepN(state, ZERO, 61);
+    expect(bot.protection).toBeGreaterThan(1.4);
+    stepN(state, ZERO, 88);
+    expect(bot.protection).toBeGreaterThan(0);
+    stepN(state, ZERO, 1);
     expect(bot.protection).toBe(0);
   });
 

@@ -130,7 +130,9 @@ export class Button {
     for (const t of this.texts) t.destroy();
     this.texts = [];
     const gap = 8;
-    const heights = lines.map((l) => Math.round(l.fontSize * 1.3));
+    const heights = lines.map(
+      (l) => Math.round(l.fontSize * 1.3 * l.text.split('\n').length),
+    );
     const total = heights.reduce((a, b) => a + b, 0) + gap * Math.max(0, lines.length - 1);
     const areaH = this.h - this.contentTop;
     let y = this.y + this.contentTop + (areaH - total) / 2;
@@ -140,6 +142,7 @@ export class Button {
         fontSize: `${line.fontSize}px`,
         fontStyle: line.bold ? 'bold' : 'normal',
         color: line.color,
+        align: 'center',
       });
       t.setOrigin(0.5, 0.5);
       t.setDepth(this.depthValue + 1);

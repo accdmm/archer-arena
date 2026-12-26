@@ -96,7 +96,7 @@ export class MenuScene extends Phaser.Scene {
     group.addLayer([...cards, soundButton]);
 
     this.add
-      .text(800, 710, '拖动左下角摇杆移动 · 自动瞄准并射击 · 拾取经验球升级', {
+      .text(800, 710, '拖动左下角摇杆移动 · 自动瞄准并射击 · 拾取经验球升级与回血球回血', {
         fontFamily: UI.font,
         fontSize: '30px',
         fontStyle: 'bold',
@@ -135,7 +135,7 @@ export class MenuScene extends Phaser.Scene {
     drawBlock(g, 1512, 400, 66, 150, BLOCK_STYLES[1]);
     drawBlock(g, 44, 792, 240, 58, BLOCK_STYLES[1]); // hedge
 
-    // Exp orbs.
+    // Exp orbs + a heal orb.
     const orbs: [number, number][] = [
       [300, 300],
       [1290, 300],
@@ -150,8 +150,24 @@ export class MenuScene extends Phaser.Scene {
       g.fillStyle(COLORS.beanHighlight, 1);
       g.fillCircle(bx - 2.6, by - 2.6, 2.6);
     }
+    const hx = 1300;
+    const hy = 372;
+    g.fillStyle(COLORS.healGlow, 0.3);
+    g.fillCircle(hx, hy, 20);
+    g.fillStyle(COLORS.healCore, 1);
+    g.fillCircle(hx, hy, 10.5);
+    g.fillStyle(0xffffff, 1);
+    g.fillRoundedRect(hx - 5.2, hy - 1.8, 10.4, 3.6, 1.6);
+    g.fillRoundedRect(hx - 1.8, hy - 5.2, 3.6, 10.4, 1.6);
 
-    drawArcher(g, 236, 136, 0.12, true, { scale: 2.6, outline: true });
-    drawArcher(g, 1364, 136, Math.PI - 0.12, false, { scale: 2.6 });
+    drawArcher(g, 236, 136, 0.12, true, {
+      scale: 2.6,
+      outline: true,
+      look: { species: 'yier', hat: 'bunnyEars', accessory: 'glasses' },
+    });
+    drawArcher(g, 1364, 136, Math.PI - 0.12, false, {
+      scale: 2.6,
+      look: { species: 'bubu', hat: 'topHat', accessory: 'scarf' },
+    });
   }
 }

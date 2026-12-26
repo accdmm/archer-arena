@@ -1,15 +1,16 @@
 import type Phaser from 'phaser';
 import type { MatchState, UpgradeId } from '../../sim/types';
-import { UPGRADE_INFO } from '../../sim/upgrades';
+import { UPGRADE_INFO, isRareUpgrade } from '../../sim/upgrades';
 import { UI } from '../palette';
 import { Button, type ButtonLine } from '../ui/Button';
 import type { ButtonGroup, ButtonLayer } from '../ui/ButtonGroup';
 
 const CARD_W = 380;
-const CARD_H = 250;
+const CARD_H = 276;
 const CARD_GAP = 28;
 const CARD_Y = 462;
 const CARD_CONTENT_TOP = 112;
+const RARE_ACCENT = 0xf0b429;
 
 const ICON_COLOR: Record<UpgradeId, number> = {
   damage: 0xff6b5e,
@@ -20,20 +21,31 @@ const ICON_COLOR: Record<UpgradeId, number> = {
   speed: 0x2eb85c,
   maxHp: 0xef4b6c,
   regen: 0x46c26b,
+  explosive: 0xf2643c,
+  split: 0x2f9fe8,
+  slow: 0x53c7e8,
+  lifesteal: 0xe0477a,
+  shield: 0x5b8def,
+  killHeal: 0x2fb673,
 };
 
 /** Coloured rounded-square badge + white vector glyph, in card-local coordinates. */
-function drawUpgradeIcon(g: Phaser.GameObjects.Graphics, w: number, id: UpgradeId): void {
+function drawUpgradeIcon(g: Phaser.GameObjects.Graphics, w: number, id: UpgradeId, rare: boolean): void {
   const cx = w / 2;
   const cy = 60;
   const size = 76;
 
+  if (rare) {
+    g.lineStyle(4, RARE_ACCENT, 1);
+    g.strokeRoundedRect(cx - size / 2 - 4, 18, size + 8, size + 8, 23);
+  }
   g.fillStyle(ICON_COLOR[id], 1);
   g.fillRoundedRect(cx - size / 2, 22, size, size, 20);
   g.fillStyle(0xffffff, 0.2);
   g.fillRoundedRect(cx - size / 2 + 6, 27, size - 12, 12, 6);
 
   g.fillStyle(0xffffff, 1);
+  g.lineStyle(5, 0xffffff, 1);
   switch (id) {
     case 'damage':
       g.fillTriangle(cx, cy - 21, cx - 16, cy + 2, cx + 16, cy + 2);
@@ -46,7 +58,6 @@ function drawUpgradeIcon(g: Phaser.GameObjects.Graphics, w: number, id: UpgradeI
     case 'multishot': {
       const ox = cx;
       const oy = cy + 18;
-      g.lineStyle(5, 0xffffff, 1);
       for (const a of [-0.45, 0, 0.45]) {
         const dx = Math.sin(a);
         const dy = -Math.cos(a);
@@ -69,7 +80,6 @@ function drawUpgradeIcon(g: Phaser.GameObjects.Graphics, w: number, id: UpgradeI
       g.fillTriangle(cx + 30, cy, cx + 19, cy - 6.5, cx + 19, cy + 6.5);
       break;
     case 'ricochet': {
-      g.lineStyle(5, 0xffffff, 1);
       g.beginPath();
       g.moveTo(cx - 22, cy + 14);
       g.lineTo(cx - 4, cy - 13);
@@ -98,6 +108,72 @@ function drawUpgradeIcon(g: Phaser.GameObjects.Graphics, w: number, id: UpgradeI
     case 'regen':
       g.fillRoundedRect(cx - 6.5, cy - 21, 13, 42, 3);
       g.fillRoundedRect(cx - 21, cy - 6.5, 42, 13, 3);
+      break;
+    case 'explosive': {
+      g.fillCircle(cx, cy, 9);
+      g.lineStyle(5, 0xffffff, 1);
+      for (let k = 0; k < 8; k++) {
+        const a = (k * Math.PI) / 4 + Math.PI / 8;
+        g.lineBetween(
+          cx + Math.cos(a) * 15,
+          cy + Math.sin(a) * 15,
+          cx + Math.cos(a) * 25,
+          cy + Math.sin(a) * 25,
+        );
+      }
+      break;
+    }
+    case 'split': {
+      const ox = cx;
+      const oy = cy + 22;
+      for (const a of [-0.6, 0, 0.6]) {
+        const dx = Math.sin(a);
+        const dy = -Math.cos(a);
+        const px = -dy;
+        const py = dx;
+        const tipX = ox + dx * 42;
+        const tipY = oy + dy * 42;
+        const baseX = tipX - dx * 11;
+        const baseY = tipY - dy * 11;
+        g.lineBetween(ox, oy, baseX, baseY);
+        g.fillTriangle(tipX, tipY, baseX + px * 6, baseY + py * 6, baseX - px * 6, baseY - py * 6);
+      }
+      break;
+    }
+    case 'slow':
+      g.lineStyle(5, 0xffffff, 1);
+      for (let k = 0; k < 3; k++) {
+        const a = (k * Math.PI) / 3 + Math.PI / 2;
+        g.lineBetween(cx - Math.cos(a) * 23, cy - Math.sin(a) * 23, cx + Math.cos(a) * 23, cy + Math.sin(a) * 23);
+      }
+      g.fillStyle(0xffffff, 1);
+      g.fillCircle(cx, cy, 5);
+      break;
+    case 'lifesteal':
+      g.fillCircle(cx, cy + 7, 11);
+      g.fillTriangle(cx, cy - 23, cx - 11, cy + 3, cx + 11, cy + 3);
+      break;
+    case 'shield': {
+      g.beginPath();
+      g.moveTo(cx - 19, cy - 19);
+      g.lineTo(cx + 19, cy - 19);
+      g.lineTo(cx + 19, cy - 1);
+      g.lineTo(cx, cy + 23);
+      g.lineTo(cx - 19, cy - 1);
+      g.closePath();
+      g.fillPath();
+      g.fillStyle(ICON_COLOR[id], 1);
+      g.fillRoundedRect(cx - 2.2, cy - 12, 4.4, 18, 2);
+      g.fillRoundedRect(cx - 9, cy - 5.2, 18, 4.4, 2);
+      break;
+    }
+    case 'killHeal':
+      g.fillCircle(cx - 8.5, cy - 4, 9.5);
+      g.fillCircle(cx + 8.5, cy - 4, 9.5);
+      g.fillTriangle(cx - 17.2, cy + 1, cx + 17.2, cy + 1, cx, cy + 21);
+      g.fillStyle(ICON_COLOR[id], 1);
+      g.fillRoundedRect(cx - 2, cy - 9, 4, 14, 1.5);
+      g.fillRoundedRect(cx - 7, cy - 4, 14, 4, 1.5);
       break;
   }
 }
@@ -168,11 +244,14 @@ export class UpgradeOverlay {
     this.cards = cards.map((id, i) => {
       const info = UPGRADE_INFO[id];
       const owned = player?.stacks[id] ?? 0;
+      const rare = isRareUpgrade(id);
+      const rarity = rare ? '稀有' : '普通';
+      const status = owned > 0 ? `${rarity} · 已有 Lv.${owned} → Lv.${owned + 1}` : `${rarity} · 新增`;
       const lines: ButtonLine[] = [
-        { text: info.name, fontSize: 40, color: UI.ink, bold: true },
-        { text: info.description, fontSize: 26, color: UI.inkDim },
+        { text: info.name, fontSize: 38, color: UI.ink, bold: true },
+        { text: info.description, fontSize: 22, color: UI.inkDim },
+        { text: status, fontSize: 22, color: rare ? UI.inkGold : UI.inkAccent, bold: true },
       ];
-      if (owned > 0) lines.push({ text: `已拥有 ×${owned}`, fontSize: 22, color: UI.inkGold, bold: true });
       return new Button(this.scene, {
         x: startX + i * (CARD_W + CARD_GAP),
         y: CARD_Y,
@@ -182,8 +261,9 @@ export class UpgradeOverlay {
         variant: 'card',
         depth: 62,
         contentTop: CARD_CONTENT_TOP,
+        accent: rare ? RARE_ACCENT : undefined,
         lines,
-        render: (g, w) => drawUpgradeIcon(g, w, id),
+        render: (g, w) => drawUpgradeIcon(g, w, id, rare),
         onClick: () => this.onPick(i),
       });
     });

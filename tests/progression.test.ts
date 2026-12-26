@@ -88,6 +88,16 @@ describe('gainExp and leveling', () => {
     expect(state.upgradeQueue).toHaveLength(2);
     expect(state.status).toBe('choosing');
   });
+
+  test('once the player owns an upgrade, the first card offers to upgrade it', () => {
+    const state = soloState();
+    const p = state.archers[0];
+    p.stacks = { damage: 1 };
+    p.stats = computeStats(p.stacks);
+    gainExp(state, p, 50);
+    expect(state.upgradeQueue[0][0]).toBe('damage');
+    expect(new Set(state.upgradeQueue[0]).size).toBe(3);
+  });
 });
 
 describe('chooseUpgrade', () => {
@@ -157,7 +167,7 @@ describe('exp beans', () => {
     expect(state.beans).toHaveLength(1);
   });
 
-  test('stops spawning at the 24-bean cap', () => {
+  test('stops spawning at the 36-bean cap', () => {
     const state = soloState();
     for (let i = 0; i < BEAN_MAX; i++) {
       state.beans.push({ id: 100 + i, x: 100 + i * 20, y: 100, value: BEAN_VALUE });

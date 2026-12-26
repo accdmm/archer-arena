@@ -11,6 +11,8 @@ function aiState(difficulty: Difficulty = 'normal', seed = 1): MatchState {
   state.archers = [];
   state.obstacles = [];
   state.beans = [];
+  state.healOrbs = [];
+  state.healTimer = 0;
   return state;
 }
 
@@ -74,6 +76,16 @@ describe('bot movement', () => {
     expect(dist).toBeGreaterThan(260);
   });
 
+  test('a low-HP bot heads for the nearest heal orb instead', () => {
+    const state = aiState('normal');
+    const bot = addBot(state, { x: 500, y: 450, hp: 20 });
+    addPassiveEnemy(state, { x: 700, y: 450 });
+    state.healOrbs.push({ id: 1, x: 300, y: 450, amount: 30 });
+    stepN(state, ZERO, 30);
+    expect(bot.x).toBeLessThan(460);
+    expect(bot.ai?.mode).toBe('heal');
+  });
+
   test('a hard bot sidesteps an incoming arrow', () => {
     let dodged = false;
     for (let seed = 1; seed <= 30 && !dodged; seed++) {
@@ -91,6 +103,11 @@ describe('bot movement', () => {
         ricochet: 0,
         rangeLeft: 520,
         hitIds: [],
+        explosive: 0,
+        split: 0,
+        slow: 0,
+        lifesteal: 0,
+        isSplit: false,
       });
       stepN(state, ZERO, 4);
       if (Math.abs(bot.y - 450) > 3) dodged = true;
@@ -115,6 +132,11 @@ describe('bot movement', () => {
         ricochet: 0,
         rangeLeft: 520,
         hitIds: [],
+        explosive: 0,
+        split: 0,
+        slow: 0,
+        lifesteal: 0,
+        isSplit: false,
       });
       stepN(state, ZERO, 25);
       if (bot.hp === 100 && Math.abs(bot.y - 450) > 20) escaped = true;

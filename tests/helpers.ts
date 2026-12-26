@@ -1,3 +1,4 @@
+import { defaultLook } from '../src/sim/cosmetics';
 import { createMatch, stepMatch } from '../src/sim/match';
 import type { Archer, MatchState } from '../src/sim/types';
 import { computeStats } from '../src/sim/upgrades';
@@ -33,17 +34,24 @@ export function makeTestArcher(overrides: Partial<Archer> = {}): Archer {
     intentY: 0,
     targetId: null,
     ai: null,
+    slowTimer: 0,
+    slowRatio: 0,
+    shield: 0,
+    shieldTimer: 0,
+    look: defaultLook('yier'),
     ...overrides,
   };
 }
 
-/** A match containing only the player, an empty arena and no beans. */
+/** A match containing only the player, an empty arena and no pickups. */
 export function soloState(): MatchState {
   const state = createMatch({ seed: 1, difficulty: 'normal' });
   state.archers.length = 1;
   state.archers[0] = makeTestArcher({ x: 800, y: 450 });
   state.obstacles.length = 0;
   state.beans.length = 0;
+  state.healOrbs.length = 0;
+  state.healTimer = 0;
   return state;
 }
 

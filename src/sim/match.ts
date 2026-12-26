@@ -13,9 +13,18 @@ import {
   BEAN_VALUE,
   DIFFICULTY_PARAMS,
   EXP_PER_LEVEL_FACTOR,
+  EXPLOSIVE_RADIUS,
   FIXED_DT,
+  HEAL_INITIAL,
+  HEAL_MAX,
+  HEAL_RADIUS,
+  HEAL_SPAWN_INTERVAL,
+  HEAL_VALUE,
+  INITIAL_SPAWN_MIN_DIST,
+  INITIAL_SPAWN_PROTECTION,
   KILL_BONUS_EXP,
   KILL_EXP_STEAL,
+  KILL_LEVEL_EXP,
   MATCH_DURATION,
   MAX_ARROWS,
   MULTISHOT_SPREAD,
@@ -23,9 +32,15 @@ import {
   RESPAWN_MAX_TIME,
   RESPAWN_MIN_TIME,
   RESPAWN_SAFE_DISTANCE,
+  SHIELD_RECHARGE,
+  SLOW_DURATION,
   SPAWN_PROTECTION,
+  SPLIT_ANGLE,
+  SPLIT_DAMAGE_RATIO,
+  SPLIT_RANGE,
 } from './config';
 import { botThink, createBotState } from './ai';
+import { defaultLook, rollLook } from './cosmetics';
 import { circleRectOverlap, segmentCircleHitT, type Rect } from './geometry';
 import { findTarget, isValidTarget } from './perception';
 import { mulberry32, type Rng } from './rng';
@@ -65,6 +80,11 @@ function createArcher(id: number, name: string, isBot: boolean): Archer {
     intentY: 0,
     targetId: null,
     ai: null,
+    slowTimer: 0,
+    slowRatio: 0,
+    shield: 0,
+    shieldTimer: 0,
+    look: defaultLook('yier'),
   };
 }
 
@@ -79,7 +99,7 @@ function rectsOverlapWithGap(a: Rect, b: Rect, gap: number): boolean {
 
 function generateObstacles(rng: Rng): Obstacle[] {
   const out: Obstacle[] = [];
-  for (let attempts = 0; attempts < 2000 && out.length < OBSTACLE_COUNT; attempts++) {
+  for (let attempts = 0; attempts < 4000 && out.length < OBSTACLE_COUNT; attempts++) {
     const w = 70 + rng() * 110;
     const h = 70 + rng() * 110;
     const x = 60 + rng() * (ARENA_W - 120 - w);
@@ -91,27 +111,69 @@ function generateObstacles(rng: Rng): Obstacle[] {
   return out;
 }
 
+function randomSpawnPoint(state: MatchState): Vec2 {
+  const x = 80 + state.rng() * (ARENA_W - 160);
+  // Top margin is deeper so nobody spawns under the HUD bar.
+  const y = 140 + state.rng() * (ARENA_H - 140 - 80);
+  return { x, y };
+}
+
+function isValidSpawnPoint(state: MatchState, x: number, y: number, clearance: number): boolean {
+  // Keep the bottom-left corner clear for the virtual joystick overlay.
+  if (x < 300 && y > 590) return false;
+  return !state.obstacles.some((o) => circleRectOverlap(x, y, clearance, o));
+}
+
+/**
+ * Bots are placed first, kept as close to INITIAL_SPAWN_MIN_DIST apart as the
+ * arena allows (best effort); the player is then placed at the sampled spot
+ * farthest from every bot so nobody opens the match surrounded.
+ */
 function placeArchers(state: MatchState): void {
-  const placed: Archer[] = [];
+  const placed: Vec2[] = [];
+  const clearance = ARCHER_RADIUS + 30;
   for (const a of state.archers) {
+    if (!a.isBot) continue;
     let chosen: Vec2 | null = null;
-    let fallback: Vec2 = { x: ARENA_W / 2, y: ARENA_H / 2 };
-    for (let i = 0; i < 600; i++) {
-      const x = 80 + state.rng() * (ARENA_W - 160);
-      // Top margin is deeper so nobody spawns under the HUD bar.
-      const y = 140 + state.rng() * (ARENA_H - 140 - 80);
-      // Keep the bottom-left corner clear for the virtual joystick overlay.
-      if (x < 300 && y > 590) continue;
-      if (state.obstacles.some((o) => circleRectOverlap(x, y, ARCHER_RADIUS + 30, o))) continue;
-      fallback = { x, y };
-      if (placed.some((p) => Math.hypot(p.x - x, p.y - y) < 160)) continue;
-      chosen = { x, y };
-      break;
+    let best: Vec2 = { x: ARENA_W / 2, y: ARENA_H / 2 };
+    let bestMin = -1;
+    for (let i = 0; i < 1200; i++) {
+      const p = randomSpawnPoint(state);
+      if (!isValidSpawnPoint(state, p.x, p.y, clearance)) continue;
+      let minD = Infinity;
+      for (const q of placed) minD = Math.min(minD, Math.hypot(q.x - p.x, q.y - p.y));
+      if (minD >= INITIAL_SPAWN_MIN_DIST) {
+        chosen = p;
+        break;
+      }
+      if (minD > bestMin) {
+        bestMin = minD;
+        best = p;
+      }
     }
-    const spot = chosen ?? fallback;
+    const spot = chosen ?? best;
     a.x = spot.x;
     a.y = spot.y;
-    placed.push(a);
+    placed.push(spot);
+  }
+
+  const player = state.archers.find((a) => !a.isBot);
+  if (player) {
+    let best: Vec2 | null = null;
+    let bestMin = -1;
+    for (let i = 0; i < 400; i++) {
+      const p = randomSpawnPoint(state);
+      if (!isValidSpawnPoint(state, p.x, p.y, clearance)) continue;
+      let minD = Infinity;
+      for (const q of placed) minD = Math.min(minD, Math.hypot(q.x - p.x, q.y - p.y));
+      if (minD > bestMin) {
+        bestMin = minD;
+        best = p;
+      }
+    }
+    const spot = best ?? { x: ARENA_W / 2, y: ARENA_H / 2 };
+    player.x = spot.x;
+    player.y = spot.y;
   }
 }
 
@@ -122,6 +184,20 @@ function findBeanSpot(state: MatchState): Vec2 {
     const y = 20 + state.rng() * (ARENA_H - 40);
     if (state.obstacles.some((o) => circleRectOverlap(x, y, BEAN_RADIUS + 6, o))) continue;
     fallback = { x, y };
+    if (state.beans.some((b) => Math.hypot(b.x - x, b.y - y) < 36)) continue;
+    return fallback;
+  }
+  return fallback;
+}
+
+function findHealSpot(state: MatchState): Vec2 {
+  let fallback: Vec2 = { x: ARENA_W / 2, y: ARENA_H / 2 };
+  for (let i = 0; i < 300; i++) {
+    const x = 30 + state.rng() * (ARENA_W - 60);
+    const y = 30 + state.rng() * (ARENA_H - 60);
+    if (state.obstacles.some((o) => circleRectOverlap(x, y, HEAL_RADIUS + 6, o))) continue;
+    fallback = { x, y };
+    if (state.healOrbs.some((h) => Math.hypot(h.x - x, h.y - y) < 80)) continue;
     if (state.beans.some((b) => Math.hypot(b.x - x, b.y - y) < 36)) continue;
     return fallback;
   }
@@ -139,10 +215,12 @@ export function createMatch(opts: CreateMatchOptions): MatchState {
     archers: [],
     arrows: [],
     beans: [],
+    healOrbs: [],
     obstacles: [],
     upgradeQueue: [],
     events: [],
     beanTimer: 0,
+    healTimer: 0,
     nextId: 1,
   };
 
@@ -153,11 +231,17 @@ export function createMatch(opts: CreateMatchOptions): MatchState {
     bot.ai = createBotState(state.rng);
     state.archers.push(bot);
   }
+  for (const a of state.archers) a.look = rollLook(state.rng);
   placeArchers(state);
+  for (const a of state.archers) a.protection = INITIAL_SPAWN_PROTECTION;
 
   for (let i = 0; i < BEAN_MAX; i++) {
     const spot = findBeanSpot(state);
     state.beans.push({ id: state.nextId++, x: spot.x, y: spot.y, value: BEAN_VALUE });
+  }
+  for (let i = 0; i < HEAL_INITIAL; i++) {
+    const spot = findHealSpot(state);
+    state.healOrbs.push({ id: state.nextId++, x: spot.x, y: spot.y, amount: HEAL_VALUE });
   }
 
   return state;
@@ -192,8 +276,10 @@ function moveArchers(state: MatchState, dt: number): void {
       ix /= len;
       iy /= len;
     }
-    moveAxis(state, a, ix * a.stats.speed * dt, 0);
-    moveAxis(state, a, 0, iy * a.stats.speed * dt);
+    const slowMul = a.slowTimer > 0 ? 1 - a.slowRatio : 1;
+    const step = a.stats.speed * slowMul * dt;
+    moveAxis(state, a, ix * step, 0);
+    moveAxis(state, a, 0, iy * step);
   }
 }
 
@@ -214,6 +300,11 @@ function fireArrows(state: MatchState, a: Archer, baseAngle: number): void {
       ricochet: a.stats.ricochet,
       rangeLeft: ARROW_RANGE,
       hitIds: [],
+      explosive: a.stats.explosive,
+      split: a.stats.split,
+      slow: a.stats.slow,
+      lifesteal: a.stats.lifesteal,
+      isSplit: false,
     });
   }
   state.events.push({ type: 'shot', archerId: a.id, x: a.x, y: a.y, angle: baseAngle });
@@ -267,7 +358,7 @@ export function gainExp(state: MatchState, archer: Archer, amount: number): void
       x: archer.x,
       y: archer.y,
     });
-    const cards = drawUpgradeChoices(state.rng);
+    const cards = drawUpgradeChoices(state.rng, archer.stacks);
     if (archer.isBot) {
       const pick = cards[Math.floor(state.rng() * cards.length)];
       applyUpgrade(archer, pick);
@@ -301,6 +392,10 @@ function killArcher(state: MatchState, victim: Archer, killerId: number): void {
   victim.intentX = 0;
   victim.intentY = 0;
   victim.targetId = null;
+  victim.slowTimer = 0;
+  victim.slowRatio = 0;
+  victim.shield = 0;
+  victim.shieldTimer = 0;
   state.events.push({ type: 'kill', killerId, victimId: victim.id, x: victim.x, y: victim.y });
 
   const killer = state.archers.find((a) => a.id === killerId);
@@ -308,7 +403,90 @@ function killArcher(state: MatchState, victim: Archer, killerId: number): void {
     killer.kills += 1;
     const stolen = Math.floor(victim.exp * KILL_EXP_STEAL);
     victim.exp -= stolen;
-    gainExp(state, killer, stolen + KILL_BONUS_EXP);
+    const gained = KILL_BONUS_EXP + KILL_LEVEL_EXP * victim.level + stolen;
+    if (killer.alive && killer.stats.killHeal > 0) {
+      const healed = Math.min(killer.stats.killHeal, killer.stats.maxHp - killer.hp);
+      if (healed > 0) {
+        killer.hp += healed;
+        state.events.push({
+          type: 'heal',
+          archerId: killer.id,
+          amount: Math.round(healed),
+          x: killer.x,
+          y: killer.y,
+        });
+      }
+    }
+    state.events.push({
+      type: 'expGain',
+      archerId: killer.id,
+      amount: gained,
+      x: victim.x,
+      y: victim.y,
+    });
+    gainExp(state, killer, gained);
+  }
+}
+
+function spawnSplitArrows(
+  state: MatchState,
+  arrow: Arrow,
+  hitX: number,
+  hitY: number,
+  excludeId: number,
+): void {
+  const baseAngle = Math.atan2(arrow.vy, arrow.vx);
+  const count = arrow.split;
+  for (let i = 0; i < count; i++) {
+    if (state.arrows.length >= MAX_ARROWS) break;
+    const t = count === 1 ? 0.5 : i / (count - 1);
+    const angle = baseAngle + (t * 2 - 1) * SPLIT_ANGLE;
+    state.arrows.push({
+      id: state.nextId++,
+      ownerId: arrow.ownerId,
+      x: hitX + Math.cos(angle) * (ARROW_RADIUS + 4),
+      y: hitY + Math.sin(angle) * (ARROW_RADIUS + 4),
+      vx: Math.cos(angle) * ARROW_SPEED,
+      vy: Math.sin(angle) * ARROW_SPEED,
+      damage: arrow.damage * SPLIT_DAMAGE_RATIO,
+      pierce: 0,
+      ricochet: 0,
+      rangeLeft: SPLIT_RANGE,
+      hitIds: [excludeId],
+      explosive: 0,
+      split: 0,
+      slow: 0,
+      lifesteal: 0,
+      isSplit: true,
+    });
+  }
+}
+
+/** Splash damage around a directly hit archer (skips the direct target and the owner). */
+function applyExplosion(state: MatchState, arrow: Arrow, direct: Archer): void {
+  state.events.push({ type: 'explode', x: direct.x, y: direct.y, radius: EXPLOSIVE_RADIUS });
+  const blast = arrow.damage * arrow.explosive;
+  for (const b of state.archers) {
+    if (!b.alive || b.protection > 0) continue;
+    if (b.id === direct.id || b.id === arrow.ownerId) continue;
+    if (arrow.hitIds.includes(b.id)) continue;
+    if (Math.hypot(b.x - direct.x, b.y - direct.y) > EXPLOSIVE_RADIUS) continue;
+    arrow.hitIds.push(b.id);
+    if (b.shield > 0) {
+      b.shield -= 1;
+      state.events.push({ type: 'shield', archerId: b.id, x: b.x, y: b.y });
+      continue;
+    }
+    b.hp -= blast;
+    state.events.push({
+      type: 'hit',
+      archerId: b.id,
+      by: arrow.ownerId,
+      damage: blast,
+      x: b.x,
+      y: b.y,
+    });
+    if (b.hp <= 0) killArcher(state, b, arrow.ownerId);
   }
 }
 
@@ -382,17 +560,41 @@ function stepArrow(state: MatchState, arrow: Arrow, dt: number): boolean {
   }
   hits.sort((p, q) => p.t - q.t);
   for (const h of hits) {
-    arrow.hitIds.push(h.a.id);
-    h.a.hp -= arrow.damage;
-    state.events.push({
-      type: 'hit',
-      archerId: h.a.id,
-      by: arrow.ownerId,
-      damage: arrow.damage,
-      x: h.a.x,
-      y: h.a.y,
-    });
-    if (h.a.hp <= 0) killArcher(state, h.a, arrow.ownerId);
+    const target = h.a;
+    // An earlier explosion this tick may already have killed or hit it.
+    if (!target.alive || arrow.hitIds.includes(target.id)) continue;
+    arrow.hitIds.push(target.id);
+    if (target.shield > 0) {
+      target.shield -= 1;
+      state.events.push({ type: 'shield', archerId: target.id, x: target.x, y: target.y });
+    } else {
+      target.hp -= arrow.damage;
+      state.events.push({
+        type: 'hit',
+        archerId: target.id,
+        by: arrow.ownerId,
+        damage: arrow.damage,
+        x: target.x,
+        y: target.y,
+      });
+      if (arrow.lifesteal > 0) {
+        const owner = state.archers.find((x) => x.id === arrow.ownerId);
+        if (owner && owner.alive) {
+          owner.hp = Math.min(owner.stats.maxHp, owner.hp + arrow.damage * arrow.lifesteal);
+        }
+      }
+      if (arrow.slow > 0 && target.hp > 0) {
+        const existing = target.slowTimer > 0 ? target.slowRatio : 0;
+        target.slowRatio = Math.max(existing, arrow.slow);
+        target.slowTimer = SLOW_DURATION;
+      }
+      if (target.hp <= 0) killArcher(state, target, arrow.ownerId);
+      if (arrow.explosive > 0) applyExplosion(state, arrow, target);
+      if (arrow.split > 0 && !arrow.isSplit) {
+        spawnSplitArrows(state, arrow, target.x, target.y, target.id);
+        arrow.split = 0;
+      }
+    }
     if (arrow.pierce > 0) {
       arrow.pierce -= 1;
     } else {
@@ -416,7 +618,7 @@ function stepArrows(state: MatchState, dt: number): void {
 function findRespawnSpot(state: MatchState, a: Archer): Vec2 {
   let best: Vec2 = { x: ARENA_W / 2, y: ARENA_H / 2 };
   let bestMinDist = -1;
-  for (let i = 0; i < 80; i++) {
+  for (let i = 0; i < 160; i++) {
     const x = 60 + state.rng() * (ARENA_W - 120);
     const y = 60 + state.rng() * (ARENA_H - 120);
     if (x < 300 && y > 590) continue; // bottom-left joystick overlay
@@ -457,9 +659,32 @@ function updateArchers(state: MatchState, dt: number): void {
       if (a.respawnTimer <= 0) respawnArcher(state, a);
       continue;
     }
-    if (a.protection > 0) a.protection = Math.max(0, a.protection - dt);
+    if (a.protection > 0) {
+      a.protection = Math.max(0, a.protection - dt);
+      if (a.protection < 1e-9) a.protection = 0;
+    }
     if (a.fireCooldown > 0) a.fireCooldown = Math.max(0, a.fireCooldown - dt);
+    if (a.slowTimer > 0) {
+      a.slowTimer = Math.max(0, a.slowTimer - dt);
+      if (a.slowTimer < 1e-9) {
+        a.slowTimer = 0;
+        a.slowRatio = 0;
+      }
+    }
     if (a.stats.regen > 0) a.hp = Math.min(a.stats.maxHp, a.hp + a.stats.regen * dt);
+    if (a.stats.shieldMax > 0) {
+      if (a.shield < a.stats.shieldMax) {
+        a.shieldTimer += dt;
+        while (a.shieldTimer >= SHIELD_RECHARGE && a.shield < a.stats.shieldMax) {
+          a.shieldTimer -= SHIELD_RECHARGE;
+          a.shield += 1;
+          state.events.push({ type: 'shieldGain', archerId: a.id, x: a.x, y: a.y });
+        }
+        if (a.shield >= a.stats.shieldMax) a.shieldTimer = 0;
+      } else {
+        a.shieldTimer = 0;
+      }
+    }
   }
 }
 
@@ -492,6 +717,43 @@ function updateBeans(state: MatchState, dt: number): void {
   }
 }
 
+function updateHealOrbs(state: MatchState, dt: number): void {
+  for (let i = state.healOrbs.length - 1; i >= 0; i--) {
+    const orb = state.healOrbs[i];
+    let picker: Archer | null = null;
+    for (const a of state.archers) {
+      if (!a.alive) continue;
+      if (a.hp >= a.stats.maxHp) continue;
+      if (Math.hypot(a.x - orb.x, a.y - orb.y) <= a.radius + HEAL_RADIUS) {
+        picker = a;
+        break;
+      }
+    }
+    if (!picker) continue;
+    state.healOrbs.splice(i, 1);
+    const healed = Math.min(orb.amount, picker.stats.maxHp - picker.hp);
+    picker.hp += healed;
+    state.events.push({
+      type: 'heal',
+      archerId: picker.id,
+      amount: Math.round(healed),
+      x: orb.x,
+      y: orb.y,
+    });
+  }
+
+  if (state.healOrbs.length >= HEAL_MAX) {
+    state.healTimer = 0;
+    return;
+  }
+  state.healTimer += dt;
+  while (state.healTimer >= HEAL_SPAWN_INTERVAL && state.healOrbs.length < HEAL_MAX) {
+    state.healTimer -= HEAL_SPAWN_INTERVAL;
+    const spot = findHealSpot(state);
+    state.healOrbs.push({ id: state.nextId++, x: spot.x, y: spot.y, amount: HEAL_VALUE });
+  }
+}
+
 export function stepMatch(state: MatchState, playerIntent: Vec2, dt: number = FIXED_DT): void {
   if (state.status !== 'playing') return;
 
@@ -512,6 +774,7 @@ export function stepMatch(state: MatchState, playerIntent: Vec2, dt: number = FI
   updateAimAndShoot(state);
   stepArrows(state, dt);
   updateBeans(state, dt);
+  updateHealOrbs(state, dt);
 }
 
 /** Ranking order: kills desc, then level desc, then id asc. */
