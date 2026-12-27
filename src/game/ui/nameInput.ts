@@ -1,3 +1,5 @@
+import { requestLandscapeOrientation } from '../stageController';
+
 let currentName = '';
 let confirmHandler: ((name: string) => void) | null = null;
 
@@ -62,6 +64,9 @@ export function openNamePopup(onConfirm: (name: string) => void): void {
   els.input.value = currentName;
   els.backdrop.style.display = 'block';
   els.popup.style.display = 'block';
+  // On phones make sure the OS is in landscape before the IME keyboard opens, so the
+  // keyboard shows horizontally as well (best effort, requires the card tap as gesture).
+  requestLandscapeOrientation();
   // Focus so desktop users can type right away (touch devices open the keyboard).
   window.setTimeout(() => els.input.focus({ preventScroll: true }), 30);
 }

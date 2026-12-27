@@ -327,6 +327,15 @@ export const sfx = {
     tone(660 * pitch, 0.12, 'triangle', 0.09, 990 * pitch);
     tone(990 * pitch, 0.16, 'triangle', 0.08, 1320 * pitch, 0.06);
   },
+  /** Arrow ricochets off a wall: quick bright tick. */
+  bounce(): void {
+    const c = ready();
+    if (!c) return;
+    if (c.currentTime - lastHitAt < 0.03) return;
+    lastHitAt = c.currentTime;
+    tone(1250, 0.05, 'triangle', 0.07, 760);
+    noise(0.02, 0.03, 3000);
+  },
   /** Boss enters: low menacing horn + rumble. */
   bossSpawn(): void {
     tone(110, 0.55, 'sawtooth', 0.16, 78);

@@ -59,6 +59,8 @@ import {
   MAX_SPIKES,
   MULTISHOT_SPREAD,
   OBSTACLE_COUNT,
+  OBSTACLE_GAP,
+  OBSTACLE_EDGE_MARGIN,
   POISON_DPS_PER_STACK,
   POISON_DURATION,
   POISON_MAX_STACKS,
@@ -270,10 +272,10 @@ function generateObstacles(rng: Rng): Obstacle[] {
   for (let attempts = 0; attempts < 4000 && out.length < OBSTACLE_COUNT; attempts++) {
     const w = 70 + rng() * 110;
     const h = 70 + rng() * 110;
-    const x = 60 + rng() * (ARENA_W - 120 - w);
-    const y = 60 + rng() * (ARENA_H - 120 - h);
+    const x = OBSTACLE_EDGE_MARGIN + rng() * (ARENA_W - OBSTACLE_EDGE_MARGIN * 2 - w);
+    const y = OBSTACLE_EDGE_MARGIN + rng() * (ARENA_H - OBSTACLE_EDGE_MARGIN * 2 - h);
     const candidate: Obstacle = { x, y, w, h };
-    if (out.some((o) => rectsOverlapWithGap(candidate, o, 60))) continue;
+    if (out.some((o) => rectsOverlapWithGap(candidate, o, OBSTACLE_GAP))) continue;
     out.push(candidate);
   }
   return out;
@@ -285,11 +287,11 @@ function generateGrass(rng: Rng, obstacles: Obstacle[]): Grass[] {
   for (let attempts = 0; attempts < 4000 && out.length < GRASS_PATCH_COUNT; attempts++) {
     const w = GRASS_MIN_W + rng() * GRASS_W_RANGE;
     const h = GRASS_MIN_H + rng() * GRASS_H_RANGE;
-    const x = 60 + rng() * (ARENA_W - 120 - w);
-    const y = 60 + rng() * (ARENA_H - 120 - h);
+    const x = 100 + rng() * (ARENA_W - 200 - w);
+    const y = 100 + rng() * (ARENA_H - 200 - h);
     const candidate: Grass = { id: out.length, x, y, w, h };
-    if (obstacles.some((o) => rectsOverlapWithGap(candidate, o, 30))) continue;
-    if (out.some((g) => rectsOverlapWithGap(candidate, g, 60))) continue;
+    if (obstacles.some((o) => rectsOverlapWithGap(candidate, o, 50))) continue;
+    if (out.some((g) => rectsOverlapWithGap(candidate, g, 80))) continue;
     out.push(candidate);
   }
   return out;
@@ -1435,6 +1437,8 @@ function stepArrow(state: MatchState, arrow: Arrow, dt: number): boolean {
       return false;
     }
     arrow.ricochet -= 1;
+    // Bounced arrows get fresh travel range so the bounce can actually reach a target.
+    arrow.rangeLeft = Math.max(arrow.rangeLeft, ARROW_RANGE);
     state.events.push({ type: 'bounce', x: x2, y: y2 });
   }
 
@@ -1449,6 +1453,7 @@ function stepArrow(state: MatchState, arrow: Arrow, dt: number): boolean {
         return false;
       }
       arrow.ricochet -= 1;
+      arrow.rangeLeft = Math.max(arrow.rangeLeft, ARROW_RANGE);
     const left = x2 + ARROW_RADIUS - o.x;
     const right = o.x + o.w - (x2 - ARROW_RADIUS);
     const top = y2 + ARROW_RADIUS - o.y;

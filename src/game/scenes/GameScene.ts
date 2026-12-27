@@ -543,6 +543,9 @@ export class GameScene extends Phaser.Scene {
         }
         if (ev.victimId === this.playerId) sfx.die();
         break;
+      case 'bounce':
+        sfx.bounce();
+        break;
       case 'bossSpawn':
         sfx.bossSpawn();
         this.cameras.main.shake(200, 0.006);

@@ -26,7 +26,7 @@ import { blockStyleFor, drawBlock } from './blocks';
 import { drawStatusDots } from './Hud';
 import { cameraClampBounds, clampCamera, type CameraBounds } from './camera';
 
-/** Camera zoom over the fixed 2400x1350 arena: bigger characters and blocks, camera follows the player. */
+/** Camera zoom over the fixed arena: bigger characters and blocks, camera follows the player. */
 export const WORLD_ZOOM = 1.75;
 /** How far (world units) the camera may look past the arena border so the player stays clear of the HUD. */
 export const CAMERA_EDGE_MARGIN = 160;
@@ -482,6 +482,10 @@ export class WorldRenderer {
           this.bannerMax = 1.2;
           this.spawnDebris(ev.x, ev.y, 0xffd23f, 16, 1.4);
         }
+        break;
+      case 'bounce':
+        this.addRing(ev.x, ev.y, 20, 0.2, 0xffe27a, 3, false);
+        this.spawnDebris(ev.x, ev.y, 0xffe27a, 4, 0.8);
         break;
       case 'bossSpawn':
         this.killBanner.setText(`首领降临！第 ${ev.wave} 波`);

@@ -53,3 +53,33 @@ export function installStage(app: HTMLElement, toast: HTMLElement | null): void 
   window.setTimeout(apply, 300);
   window.setTimeout(apply, 1200);
 }
+
+/**
+ * Tries to make the device actually landscape (so the soft keyboard pops up horizontally too).
+ * Android Chrome only allows orientation locking in fullscreen, so we request fullscreen first
+ * on touch devices; everything is best-effort and silently ignored when unsupported (e.g. iOS).
+ */
+export function requestLandscapeOrientation(): void {
+  if (!canRotate()) return;
+  const so = screen.orientation as unknown as { lock?: (o: string) => Promise<void> } | undefined;
+  const tryLock = (): void => {
+    try {
+      const res = so?.lock?.('landscape');
+      if (res && typeof res.catch === 'function') res.catch(() => {});
+    } catch {
+      // ignore
+    }
+  };
+  if (so && typeof so.lock === 'function') tryLock();
+  const doc = document as Document & { fullscreenElement?: Element | null };
+  try {
+    if (!doc.fullscreenElement && typeof document.documentElement.requestFullscreen === 'function') {
+      document.documentElement
+        .requestFullscreen()
+        .then(() => tryLock())
+        .catch(() => {});
+    }
+  } catch {
+    // ignore
+  }
+}

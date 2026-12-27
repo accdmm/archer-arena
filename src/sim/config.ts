@@ -1,8 +1,8 @@
 import type { Difficulty, DifficultyParams } from './types';
 
 // ---- Arena & match ---------------------------------------------------------
-export const ARENA_W = 2400;
-export const ARENA_H = 1350;
+export const ARENA_W = 2800;
+export const ARENA_H = 1600;
 export const ARCHER_COUNT = 8; // 1 player + 7 bots
 /** Human-like bot nicknames (7 distinct ones are picked per match). */
 export const BOT_NAMES: readonly string[] = [
@@ -208,7 +208,10 @@ export const GRASS_H_RANGE = 60;
 export const REVEAL_TIME = 1.2;
 
 // ---- Obstacles -------------------------------------------------------------
-export const OBSTACLE_COUNT = 16;
+export const OBSTACLE_COUNT = 18;
+/** Minimum distance between obstacles (and from the arena border) so nobody gets wedged. */
+export const OBSTACLE_GAP = 130;
+export const OBSTACLE_EDGE_MARGIN = 110;
 
 // ---- Progression -----------------------------------------------------------
 export const EXP_PER_LEVEL_FACTOR = 50; // exp needed for level L -> L+1 is 50 * L

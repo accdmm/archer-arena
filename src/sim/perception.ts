@@ -23,7 +23,8 @@ export function findTarget(state: MatchState, a: Archer): Archer | null {
     if (b === a || !b.alive || b.protection > 0 || b.hidden) continue;
     const d = Math.hypot(b.x - a.x, b.y - a.y);
     if (d > AIM_RANGE || d >= bestD) continue;
-    if (!hasLineOfSight(state, a.x, a.y, b.x, b.y)) continue;
+    // 穿墙箭: projectiles ignore obstacles, so the archer can target enemies behind walls too.
+    if (!(a.stats.throughWall > 0) && !hasLineOfSight(state, a.x, a.y, b.x, b.y)) continue;
     best = b;
     bestD = d;
   }
@@ -37,5 +38,6 @@ export function isValidTarget(
 ): t is Archer {
   if (!t || t === a || !t.alive || t.protection > 0 || t.hidden) return false;
   if (Math.hypot(t.x - a.x, t.y - a.y) > AIM_RANGE) return false;
+  if (a.stats.throughWall > 0) return true;
   return hasLineOfSight(state, a.x, a.y, t.x, t.y);
 }

@@ -5,6 +5,7 @@ import {
   HEAL_SPAWN_INTERVAL,
   HEAL_VALUE,
 } from '../src/sim/config';
+import { ARENA_H, ARENA_W } from '../src/sim/config';
 import { createMatch, stepMatch } from '../src/sim/match';
 import type { Archer, MatchState } from '../src/sim/types';
 import { circleRectOverlap } from '../src/sim/geometry';
@@ -33,9 +34,9 @@ describe('heal orbs', () => {
       expect(orb.amount).toBe(HEAL_VALUE);
       expect(state.obstacles.some((o) => circleRectOverlap(orb.x, orb.y, 1, o))).toBe(false);
       expect(orb.x).toBeGreaterThanOrEqual(0);
-      expect(orb.x).toBeLessThanOrEqual(2400);
+      expect(orb.x).toBeLessThanOrEqual(ARENA_W);
       expect(orb.y).toBeGreaterThanOrEqual(0);
-      expect(orb.y).toBeLessThanOrEqual(1350);
+      expect(orb.y).toBeLessThanOrEqual(ARENA_H);
     }
   });
 

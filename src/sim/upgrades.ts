@@ -184,7 +184,7 @@ export const UPGRADE_INFO: Record<UpgradeId, UpgradeInfo> = {
   fireRate: { name: '射击加速', description: '射击间隔 -10%' },
   multishot: { name: '多重射击', description: '每次多射 1 支箭' },
   pierce: { name: '穿透', description: '箭矢可多穿透 1 个目标' },
-  ricochet: { name: '反弹', description: '箭矢可多反弹 1 次' },
+  ricochet: { name: '反弹', description: '箭矢撞到障碍物或墙壁会反弹回来\n每层可多反弹 1 次' },
   speed: { name: '疾跑', description: '移动速度 +8%' },
   maxHp: { name: '体质', description: '最大生命 +20，并回复 20' },
   regen: { name: '生命回复', description: '每秒回复生命 +0.5' },
@@ -265,8 +265,8 @@ export const UPGRADE_INFO: Record<UpgradeId, UpgradeInfo> = {
     description: `受到直接伤害 -${Math.round(ARMOR_PER_STACK * 100)}%\n每层 +${Math.round(ARMOR_PER_STACK * 100)}%（上限 ${Math.round(ARMOR_MAX * 100)}%）`,
   },
   chain: {
-    name: '连锁闪电',
-    description: `命中后弹向 ${CHAIN_RANGE} 距离内最近的 1 个敌人\n造成 ${Math.round(CHAIN_DAMAGE_RATIO * 100)}% 伤害；每层 +1 个目标`,
+    name: '连锁反应',
+    description: `命中敌人后连锁弹射到 ${CHAIN_RANGE} 距离内最近的另一个敌人\n造成 ${Math.round(CHAIN_DAMAGE_RATIO * 100)}% 伤害；每层 +1 个目标`,
   },
   wFrost: {
     name: '换武器：冰霜法杖',
