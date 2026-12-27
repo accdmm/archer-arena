@@ -319,13 +319,35 @@ export const sfx = {
     noise(0.12, 0.14, 500);
     tone(280, 0.16, 'sawtooth', 0.1, 70);
   },
-  /** Kill: sub boom + explosion noise + rising reward chime. */
-  kill(): void {
-    punch(210, 0.28, 0.26, 38);
+  /** Kill: sub boom + explosion noise + rising reward chime; pitch rises with the kill combo. */
+  kill(pitch: number = 1): void {
+    punch(210 * pitch, 0.28, 0.26, 38 * pitch);
     noise(0.22, 0.16, 800);
     noise(0.08, 0.12, 2600, 0.02);
-    tone(660, 0.12, 'triangle', 0.09, 990);
-    tone(990, 0.16, 'triangle', 0.08, 1320, 0.06);
+    tone(660 * pitch, 0.12, 'triangle', 0.09, 990 * pitch);
+    tone(990 * pitch, 0.16, 'triangle', 0.08, 1320 * pitch, 0.06);
+  },
+  /** Boss enters: low menacing horn + rumble. */
+  bossSpawn(): void {
+    tone(110, 0.55, 'sawtooth', 0.16, 78);
+    tone(165, 0.5, 'sawtooth', 0.09, 118, 0.06);
+    punch(90, 0.45, 0.24, 38);
+    noise(0.3, 0.08, 400);
+  },
+  /** Boss fires a radial ring: heavy thump + sweep. */
+  bossRing(): void {
+    punch(140, 0.25, 0.2, 50);
+    noise(0.15, 0.1, 700);
+    tone(300, 0.15, 'square', 0.06, 120);
+  },
+  /** Boss defeated: huge boom + triumphant arpeggio. */
+  bossDown(): void {
+    punch(200, 0.5, 0.3, 30);
+    noise(0.42, 0.2, 600);
+    noise(0.1, 0.14, 2400, 0.03);
+    [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((freq, i) => {
+      tone(freq, 0.24, 'triangle', 0.14, undefined, 0.12 + i * 0.07);
+    });
   },
   /** Whoosh for the dash skill. */
   dash(): void {

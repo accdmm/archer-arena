@@ -97,6 +97,20 @@ export const MELEE_DAMAGE_RATIO = 1.5;
 export const MELEE_REFLECT_SPEED_MULT = 1;
 export const MELEE_REFLECT_DAMAGE_MULT = 1;
 
+// ---- Boss waves (首领狂潮): a giant bot with a radial bullet ring every few seconds ----
+export const BOSS_INTERVAL = 45; // seconds between boss waves
+export const BOSS_BASE_HP = 500;
+export const BOSS_HP_PER_WAVE = 300; // extra boss HP per wave
+export const BOSS_RADIUS = 34;
+export const BOSS_RING_COOLDOWN = 2.6;
+export const BOSS_RING_COUNT = 10;
+export const BOSS_RING_SPEED_RATIO = 0.72;
+export const BOSS_RING_RANGE_RATIO = 1.05;
+export const BOSS_RING_DAMAGE_RATIO = 0.5;
+export const BOSS_KILL_EXP_BASE = 150;
+export const BOSS_KILL_EXP_PER_WAVE = 60;
+export const BOSS_DROP_CHESTS = 2;
+
 // ---- Extra upgrade-choice sources (besides level-ups) ----------------------
 export const TIMED_REWARD_INTERVAL = 45; // seconds; the player gets a bonus choice
 export const STREAK_WINDOW = 5; // seconds between kills to keep the kill streak alive

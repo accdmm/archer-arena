@@ -241,6 +241,14 @@ export interface Archer {
   meleeHitIds: number[];
   /** Seconds until the respawn bonus upgrade choice pops (0 = none pending). */
   respawnChoiceTimer: number;
+  /** True while this archer is the current boss (首领). */
+  boss: boolean;
+  /** Extra max HP granted by being the boss (0 = normal archer). */
+  bossBonusHp: number;
+  /** Seconds until the boss fires its next radial ring. */
+  bossRingTimer: number;
+  /** Rotates the ring pattern a bit on every volley. */
+  bossRingPhase: number;
   /** True while standing in grass and not revealed. */
   hidden: boolean;
   /** Seconds left of the "revealed" state after firing / being hit (0 = not revealed). */
@@ -331,7 +339,7 @@ export interface Chest {
   y: number;
 }
 
-export type BonusSource = 'streak' | 'bounty' | 'timed' | 'chest' | 'respawn';
+export type BonusSource = 'streak' | 'bounty' | 'timed' | 'chest' | 'respawn' | 'boss';
 
 export type Obstacle = Rect;
 
@@ -345,6 +353,9 @@ export type SimEvent =
   | { type: 'chargedShot'; archerId: number; x: number; y: number; angle: number; charge: number }
   | { type: 'melee'; archerId: number; x: number; y: number; angle: number }
   | { type: 'parry'; x: number; y: number; reflected: boolean }
+  | { type: 'bossSpawn'; archerId: number; wave: number; x: number; y: number }
+  | { type: 'bossRing'; archerId: number; x: number; y: number }
+  | { type: 'bossKilled'; archerId: number; wave: number; x: number; y: number }
   | { type: 'dash'; archerId: number; x: number; y: number; angle: number }
   | { type: 'hit'; archerId: number; by: number; damage: number; x: number; y: number; crit?: boolean; look?: ArrowLook }
   | { type: 'chain'; x1: number; y1: number; x2: number; y2: number }
@@ -393,5 +404,9 @@ export interface MatchState {
   bountyId: number | null;
   /** Seconds until the next bounty target is picked. */
   bountyTimer: number;
+  /** Seconds until the next boss wave spawns (pauses while a boss is alive). */
+  bossTimer: number;
+  /** Number of boss waves spawned so far. */
+  bossWave: number;
   nextId: number;
 }

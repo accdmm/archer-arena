@@ -79,6 +79,10 @@ export class GameScene extends Phaser.Scene {
   private cheatTab: CheatTab = 'stat';
   private chargePointerId: number | null = null;
   private chargeSource: 'pointer' | 'key' | null = null;
+  /** Brief freeze frame (seconds) after kills / crits for punchier feedback. */
+  private hitStop = 0;
+  private killCombo = 0;
+  private lastKillTime = -99;
   private respawnText!: Phaser.GameObjects.Text;
   private controlHint!: Phaser.GameObjects.Text;
   private pendingRestore: MatchState | null = null;
@@ -197,15 +201,24 @@ export class GameScene extends Phaser.Scene {
     }
 
     const frameMs = Math.min(delta, MAX_FRAME_MS);
+    let frozen = false;
     if (!this.paused && this.state.status === 'playing') {
-      const intent = this.readIntent();
-      this.acc += frameMs;
-      while (this.acc >= STEP_MS && this.state.status === 'playing') {
-        stepMatch(this.state, intent);
-        this.acc -= STEP_MS;
+      if (this.hitStop > 0) {
+        // Hit-stop: brief freeze frame for punchy kills / crits.
+        this.hitStop = Math.max(0, this.hitStop - delta / 1000);
+        frozen = true;
+        this.acc = 0;
+      } else {
+        const intent = this.readIntent();
+        this.acc += frameMs;
+        while (this.acc >= STEP_MS && this.state.status === 'playing') {
+          stepMatch(this.state, intent);
+          this.acc -= STEP_MS;
+        }
       }
     } else {
       this.acc = 0;
+      this.hitStop = 0;
     }
     this.drainEvents();
 
@@ -215,7 +228,7 @@ export class GameScene extends Phaser.Scene {
     }
 
     const running = !this.paused && this.state.status === 'playing';
-    this.world.render(time, running ? frameMs / 1000 : 0);
+    this.world.render(time, running && !frozen ? frameMs / 1000 : 0);
     this.hud.update(this.state);
     this.joystick.draw(time, running);
 
@@ -512,11 +525,34 @@ export class GameScene extends Phaser.Scene {
       }
       case 'hit':
         if (ev.archerId === this.playerId) sfx.hurt();
-        else if (ev.by === this.playerId) sfx.hit(true, ev.crit === true);
+        else if (ev.by === this.playerId) {
+          sfx.hit(true, ev.crit === true);
+          if (ev.crit === true) this.hitStop = Math.max(this.hitStop, 0.025);
+        }
         break;
       case 'kill':
-        sfx.kill();
+        if (ev.killerId === this.playerId) {
+          // Combo pitch rises with rapid kills; each kill adds a tiny hit-stop.
+          if (this.state.time - this.lastKillTime <= 3) this.killCombo += 1;
+          else this.killCombo = 1;
+          this.lastKillTime = this.state.time;
+          sfx.kill(1 + Math.min(this.killCombo - 1, 12) * 0.05);
+          this.hitStop = Math.max(this.hitStop, 0.05);
+        } else {
+          sfx.kill();
+        }
         if (ev.victimId === this.playerId) sfx.die();
+        break;
+      case 'bossSpawn':
+        sfx.bossSpawn();
+        this.cameras.main.shake(200, 0.006);
+        break;
+      case 'bossRing':
+        sfx.bossRing();
+        break;
+      case 'bossKilled':
+        sfx.bossDown();
+        if (ev.archerId === this.playerId) this.hitStop = Math.max(this.hitStop, 0.12);
         break;
       case 'levelUp':
         if (ev.archerId === this.playerId) sfx.levelUp();

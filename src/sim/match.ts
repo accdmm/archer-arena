@@ -8,6 +8,18 @@ import {
   GRASS_MIN_H,
   GRASS_H_RANGE,
   REVEAL_TIME,
+  BOSS_INTERVAL,
+  BOSS_BASE_HP,
+  BOSS_HP_PER_WAVE,
+  BOSS_RADIUS,
+  BOSS_RING_COOLDOWN,
+  BOSS_RING_COUNT,
+  BOSS_RING_SPEED_RATIO,
+  BOSS_RING_RANGE_RATIO,
+  BOSS_RING_DAMAGE_RATIO,
+  BOSS_KILL_EXP_BASE,
+  BOSS_KILL_EXP_PER_WAVE,
+  BOSS_DROP_CHESTS,
   ARENA_H,
   ARENA_W,
   ARROW_RADIUS,
@@ -237,6 +249,10 @@ function createArcher(id: number, name: string, isBot: boolean): Archer {
     respawnChoiceTimer: 0,
     hidden: false,
     revealTimer: 0,
+    boss: false,
+    bossBonusHp: 0,
+    bossRingTimer: 0,
+    bossRingPhase: 0,
   };
 }
 
@@ -395,6 +411,8 @@ export function createMatch(opts: CreateMatchOptions): MatchState {
     timedRewardTimer: 0,
     bountyId: null,
     bountyTimer: BOUNTY_INTERVAL,
+    bossTimer: BOSS_INTERVAL,
+    bossWave: 0,
     nextId: 1,
   };
 
@@ -845,7 +863,7 @@ function updateAimAndShoot(state: MatchState): void {
       // The laser is instant, so it aims straight at the target's current position.
       const lead = a.weapon === 'laser' ? 0 : a.isBot ? params.leadFactor : 1;
       a.aimAngle = leadAimAngle(a, target, lead);
-      if (a.fireCooldown <= 0 && a.stunTimer <= 0) {
+      if (!a.boss && a.fireCooldown <= 0 && a.stunTimer <= 0) {
         const jitter = a.isBot && a.ai ? (state.rng() * 2 - 1) * params.aimErrorRad : 0;
         fireWeapon(state, a, a.aimAngle + jitter);
         a.fireCooldown = fireIntervalFor(a);
@@ -1012,6 +1030,19 @@ function killArcher(state: MatchState, victim: Archer, killerId: number): void {
   clearStatuses(victim);
   state.events.push({ type: 'kill', killerId, victimId: victim.id, x: victim.x, y: victim.y });
 
+  const wasBoss = victim.boss;
+  const bossWave = state.bossWave;
+  if (wasBoss) {
+    // The boss is dead: back to a normal bot (respawns at normal size), next wave timer restarts.
+    victim.boss = false;
+    victim.bossBonusHp = 0;
+    victim.radius = ARCHER_RADIUS;
+    victim.name = victim.name.replace(/^首领 /, '');
+    victim.stats = computeStats(victim.stacks, victim.levelHpBonus, 0);
+    state.bossTimer = BOSS_INTERVAL;
+    state.events.push({ type: 'bossKilled', archerId: killerId, wave: bossWave, x: victim.x, y: victim.y });
+  }
+
   const killer = state.archers.find((a) => a.id === killerId);
   if (killer && killer.id !== victim.id) {
     killer.kills += 1;
@@ -1040,6 +1071,17 @@ function killArcher(state: MatchState, victim: Archer, killerId: number): void {
       y: victim.y,
     });
     gainExp(state, killer, gained);
+
+    // Boss kill rewards: extra exp, two chests and a bonus upgrade choice.
+    if (wasBoss) {
+      const bossExp = BOSS_KILL_EXP_BASE + BOSS_KILL_EXP_PER_WAVE * bossWave;
+      state.events.push({ type: 'expGain', archerId: killer.id, amount: bossExp, x: victim.x, y: victim.y });
+      gainExp(state, killer, bossExp);
+      for (let i = 0; i < BOSS_DROP_CHESTS; i++) {
+        state.chests.push({ id: state.nextId++, x: victim.x + (i === 0 ? -26 : 26), y: victim.y + (i === 0 ? 0 : 18) });
+      }
+      grantBonusChoice(state, killer, 'boss');
+    }
 
     // Bounty claim: double kill exp (above) + a bonus upgrade choice.
     if (bountyClaim) {
@@ -1919,6 +1961,65 @@ function updateTimedReward(state: MatchState, dt: number): void {
   }
 }
 
+/** Boss waves: every BOSS_INTERVAL seconds a random living bot turns into a giant boss that fires radial rings. */
+function stepBoss(state: MatchState, dt: number): void {
+  const boss = state.archers.find((a) => a.boss);
+  if (!boss) {
+    state.bossTimer -= dt;
+    if (state.bossTimer > 0) return;
+    const candidates = state.archers.filter((a) => a.isBot && a.alive && !a.boss);
+    if (candidates.length === 0) return;
+    const pick = candidates[Math.floor(state.rng() * candidates.length)];
+    state.bossWave += 1;
+    pick.boss = true;
+    pick.bossBonusHp = BOSS_BASE_HP + BOSS_HP_PER_WAVE * (state.bossWave - 1);
+    pick.radius = BOSS_RADIUS;
+    pick.stats = computeStats(pick.stacks, pick.levelHpBonus, pick.bossBonusHp);
+    pick.hp = pick.stats.maxHp;
+    pick.protection = Math.max(pick.protection, 1);
+    pick.bossRingTimer = 1.4;
+    if (!pick.name.startsWith('首领 ')) pick.name = `首领 ${pick.name}`;
+    state.events.push({ type: 'bossSpawn', archerId: pick.id, wave: state.bossWave, x: pick.x, y: pick.y });
+    return;
+  }
+  if (!boss.alive || boss.stunTimer > 0) return;
+  boss.bossRingTimer -= dt;
+  if (boss.bossRingTimer > 0) return;
+  boss.bossRingTimer = BOSS_RING_COOLDOWN;
+  boss.bossRingPhase += 0.37;
+  const plain: HitPayload = {
+    explosive: 0,
+    slow: 0,
+    lifesteal: 0,
+    poison: 0,
+    burn: 0,
+    stun: 0,
+    knockback: 0,
+    crit: 0,
+    chain: 0,
+    throughWall: 0,
+    homing: 0,
+  };
+  for (let k = 0; k < BOSS_RING_COUNT; k++) {
+    const angle = boss.bossRingPhase + (k * Math.PI * 2) / BOSS_RING_COUNT;
+    spawnArrow(state, {
+      ownerId: boss.id,
+      x: boss.x + Math.cos(angle) * (boss.radius + 4),
+      y: boss.y + Math.sin(angle) * (boss.radius + 4),
+      angle,
+      speed: ARROW_SPEED * BOSS_RING_SPEED_RATIO,
+      range: ARROW_RANGE * BOSS_RING_RANGE_RATIO,
+      damage: boss.stats.damage * BOSS_RING_DAMAGE_RATIO,
+      pierce: 0,
+      ricochet: 0,
+      split: 0,
+      look: 'arrow',
+      payload: plain,
+    });
+  }
+  state.events.push({ type: 'bossRing', archerId: boss.id, x: boss.x, y: boss.y });
+}
+
 export function stepMatch(state: MatchState, playerIntent: Vec2, dt: number = FIXED_DT): void {
   if (state.status !== 'playing') return;
 
@@ -1943,6 +2044,7 @@ export function stepMatch(state: MatchState, playerIntent: Vec2, dt: number = FI
   stepArrows(state, dt);
   stepSpikes(state, dt);
   stepMelee(state, dt);
+  stepBoss(state, dt);
   updateBeans(state, dt);
   updateHealOrbs(state, dt);
   updateChests(state, dt);

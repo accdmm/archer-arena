@@ -1,6 +1,6 @@
 import { mulberry32 } from './rng';
 import { computeStats } from './upgrades';
-import { BOUNTY_INTERVAL, HP_PER_LEVEL } from './config';
+import { BOUNTY_INTERVAL, BOSS_INTERVAL, HP_PER_LEVEL } from './config';
 import type {
   Archer,
   Arrow,
@@ -43,6 +43,8 @@ export interface MatchSnapshot {
   timedRewardTimer?: number;
   bountyId?: number | null;
   bountyTimer?: number;
+  bossTimer?: number;
+  bossWave?: number;
 }
 
 function cloneJson<T>(value: T): T {
@@ -72,6 +74,8 @@ export function snapshotMatch(state: MatchState): MatchSnapshot {
     timedRewardTimer: state.timedRewardTimer,
     bountyId: state.bountyId,
     bountyTimer: state.bountyTimer,
+    bossTimer: state.bossTimer,
+    bossWave: state.bossWave,
   });
 }
 
@@ -113,7 +117,11 @@ export function restoreMatch(snapshot: MatchSnapshot): MatchState {
     if (!Number.isFinite(a.respawnChoiceTimer)) a.respawnChoiceTimer = 0;
     if (typeof a.hidden !== 'boolean') a.hidden = false;
     if (!Number.isFinite(a.revealTimer)) a.revealTimer = 0;
-    a.stats = computeStats(a.stacks, a.levelHpBonus);
+    if (typeof a.boss !== 'boolean') a.boss = false;
+    if (!Number.isFinite(a.bossBonusHp)) a.bossBonusHp = 0;
+    if (!Number.isFinite(a.bossRingTimer)) a.bossRingTimer = 0;
+    if (!Number.isFinite(a.bossRingPhase)) a.bossRingPhase = 0;
+    a.stats = computeStats(a.stacks, a.levelHpBonus, a.bossBonusHp);
     if (!Number.isFinite(a.hp)) a.hp = a.stats.maxHp;
     a.hp = Math.min(a.hp, a.stats.maxHp);
   }
@@ -139,6 +147,8 @@ export function restoreMatch(snapshot: MatchSnapshot): MatchState {
     timedRewardTimer: Number.isFinite(data.timedRewardTimer) ? (data.timedRewardTimer as number) : 0,
     bountyId: typeof data.bountyId === 'number' ? data.bountyId : null,
     bountyTimer: Number.isFinite(data.bountyTimer) ? (data.bountyTimer as number) : BOUNTY_INTERVAL,
+    bossTimer: Number.isFinite(data.bossTimer) ? (data.bossTimer as number) : BOSS_INTERVAL,
+    bossWave: Number.isFinite(data.bossWave) ? (data.bossWave as number) : 0,
     nextId: data.nextId,
   };
 }

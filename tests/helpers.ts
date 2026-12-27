@@ -68,6 +68,10 @@ export function makeTestArcher(overrides: Partial<Archer> = {}): Archer {
     respawnChoiceTimer: 0,
     hidden: false,
     revealTimer: 0,
+    boss: false,
+    bossBonusHp: 0,
+    bossRingTimer: 0,
+    bossRingPhase: 0,
     ...overrides,
   };
 }

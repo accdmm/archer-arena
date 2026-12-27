@@ -82,6 +82,7 @@ interface Floater {
 }
 
 const HIT_WOBBLE_TIME = 0.22;
+const COMBO_WINDOW = 3;
 interface Beam {
   x1: number;
   y1: number;
@@ -157,6 +158,10 @@ export class WorldRenderer {
   private bannerLife = 0;
   private bannerMax = 1;
   private playerWasHidden = false;
+  private combo = 0;
+  private comboTimer = 0;
+  private comboPop = 0;
+  private readonly comboText: Phaser.GameObjects.Text;
 
   constructor(scene: Phaser.Scene, state: MatchState) {
     this.scene = scene;
@@ -177,6 +182,19 @@ export class WorldRenderer {
       })
       .setOrigin(0.5, 0.5)
       .setDepth(56)
+      .setVisible(false);
+
+    this.comboText = scene.add
+      .text(1340, 250, '', {
+        fontFamily: UI.font,
+        fontSize: '44px',
+        fontStyle: 'bold',
+        color: UI.textGold,
+        stroke: UI.textStroke,
+        strokeThickness: 10,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(57)
       .setVisible(false);
 
     const bg = scene.add.graphics();
@@ -344,6 +362,11 @@ export class WorldRenderer {
           this.scene.cameras.main.shake(180, 0.008);
           this.killStreak = 0;
         } else if (ev.killerId === this.playerId) {
+          // Combo counter: rapid kills stack a visible multiplier.
+          if (this.comboTimer > 0) this.combo += 1;
+          else this.combo = 1;
+          this.comboTimer = COMBO_WINDOW;
+          this.comboPop = 0.2;
           this.scene.cameras.main.shake(160, 0.007);
           this.killFlash = Math.max(this.killFlash, 0.3);
           this.addRing(ev.x, ev.y, 130, 0.42, 0xffd23f, 6, false);
@@ -460,6 +483,32 @@ export class WorldRenderer {
           this.spawnDebris(ev.x, ev.y, 0xffd23f, 16, 1.4);
         }
         break;
+      case 'bossSpawn':
+        this.killBanner.setText(`首领降临！第 ${ev.wave} 波`);
+        this.killBanner.setColor('#ff8a5c');
+        this.bannerLife = 1.6;
+        this.bannerMax = 1.6;
+        this.addRing(ev.x, ev.y, 180, 0.6, 0xff8a5c, 8, false);
+        this.addRing(ev.x, ev.y, 110, 0.45, 0xffd23f, 5, false);
+        this.spawnDebris(ev.x, ev.y, 0xff8a5c, 20, 1.3);
+        break;
+      case 'bossRing':
+        this.addRing(ev.x, ev.y, 110, 0.3, 0xff7a1a, 5, false);
+        this.spawnDebris(ev.x, ev.y, 0xffb04a, 6, 0.9);
+        break;
+      case 'bossKilled':
+        this.killBanner.setText(`首领击破！第 ${ev.wave} 波`);
+        this.killBanner.setColor(UI.textGold);
+        this.bannerLife = 1.5;
+        this.bannerMax = 1.5;
+        this.addRing(ev.x, ev.y, 210, 0.6, 0xffd23f, 9, false);
+        this.addRing(ev.x, ev.y, 140, 0.45, 0xffffff, 5, false);
+        this.spawnDebris(ev.x, ev.y, 0xffd23f, 28, 1.5);
+        if (ev.archerId === this.playerId) {
+          this.killFlash = Math.max(this.killFlash, 0.45);
+          this.scene.cameras.main.shake(260, 0.011);
+        }
+        break;
       case 'chargedShot': {
         // Heavy muzzle burst for the charged arrow + a little camera kick.
         const fx = ev.x + Math.cos(ev.angle) * 42;
@@ -488,7 +537,9 @@ export class WorldRenderer {
                   ? '悬赏奖励！'
                   : ev.source === 'chest'
                     ? '宝箱奖励！'
-                    : '复活奖励！';
+                    : ev.source === 'boss'
+                      ? '首领奖励！'
+                      : '复活奖励！';
           this.addFloater(ev.x, ev.y - 96, text, '#ff8a5c', 32);
         }
         break;
@@ -505,6 +556,25 @@ export class WorldRenderer {
     this.tickMap(this.recoil, dtSec);
     this.tickMap(this.pop, dtSec);
     this.tickMap(this.hitWobble, dtSec);
+
+    // Kill combo counter: ticks down, hides when expired.
+    if (this.comboTimer > 0) {
+      this.comboTimer -= dtSec;
+      if (this.comboTimer <= 0) {
+        this.comboTimer = 0;
+        this.combo = 0;
+      }
+    }
+    this.comboPop = Math.max(0, this.comboPop - dtSec);
+    if (this.combo >= 2) {
+      this.comboText.setVisible(true);
+      this.comboText.setText(`连杀 ×${this.combo}`);
+      this.comboText.setColor(this.combo >= 8 ? '#ff5a36' : this.combo >= 5 ? '#ff8a3c' : UI.textGold);
+      this.comboText.setScale(1 + (this.comboPop / 0.2) * 0.45);
+      this.comboText.setAlpha(clamp(this.comboTimer / 0.6, 0, 1));
+    } else {
+      this.comboText.setVisible(false);
+    }
 
     for (const r of this.rings) r.life -= dtSec;
     this.rings = this.rings.filter((r) => r.life > 0);
@@ -578,6 +648,32 @@ export class WorldRenderer {
       gLow.fillStyle(0xffffff, 1);
       gLow.fillRoundedRect(h.x - 5, h.y - 1.7, 10, 3.4, 1.5);
       gLow.fillRoundedRect(h.x - 1.7, h.y - 5, 3.4, 10, 1.5);
+    }
+
+    // --- Grass patches: soft ground layer under the archers -------------------
+    for (const g of this.state.grass) {
+      gLow.fillStyle(0x2a1c0c, 0.16);
+      gLow.fillRoundedRect(g.x - 2, g.y + 4, g.w + 8, g.h + 8, 34);
+      gLow.fillStyle(0x1f6b33, 1);
+      gLow.fillRoundedRect(g.x - 4, g.y - 4, g.w + 8, g.h + 8, 34);
+      gLow.fillStyle(0x2f8f46, 1);
+      gLow.fillRoundedRect(g.x, g.y, g.w, g.h, 30);
+      // Leaf clumps with soft highlights.
+      for (let k = 0; k < 16; k++) {
+        const r1 = Math.abs(Math.sin(g.id * 12.9898 + k * 78.233) * 43758.5453) % 1;
+        const r2 = Math.abs(Math.sin(g.id * 39.346 + k * 11.135) * 24634.6345) % 1;
+        const r3 = Math.abs(Math.sin(g.id * 4.898 + k * 53.21) * 13579.2468) % 1;
+        const lx = g.x + 24 + r1 * (g.w - 48);
+        const ly = g.y + 22 + r2 * (g.h - 42);
+        const lr = 13 + r3 * 15;
+        gLow.fillStyle(k % 3 === 0 ? 0x3fae58 : k % 3 === 1 ? 0x37a04f : 0x46b862, 1);
+        gLow.fillCircle(lx, ly, lr);
+        gLow.fillStyle(0x8fe39c, 0.35);
+        gLow.fillCircle(lx - lr * 0.3, ly - lr * 0.35, lr * 0.32);
+      }
+      // Sun-lit top edge.
+      gLow.fillStyle(0xb6f0b8, 0.22);
+      gLow.fillRoundedRect(g.x + 14, g.y + 6, g.w - 28, 10, 6);
     }
 
     // --- Golden chests (bonus choice pickups) ---------------------------------
@@ -766,22 +862,44 @@ export class WorldRenderer {
         continue;
       }
 
-      // Segmented HP bar: one segment per 20 HP, so level-ups (+20 max HP) visibly add a segment.
+      // HP bar: the boss gets one big angry bar with a crown; everyone else gets 20-HP segments.
       const maxHp = Number.isFinite(a.stats.maxHp) && a.stats.maxHp > 0 ? a.stats.maxHp : 100;
-      const segCount = Math.max(1, Math.ceil(maxHp / HP_SEG_HP));
-      const barW = segCount * HP_SEG_W + (segCount - 1) * HP_SEG_GAP;
-      const barY = a.y - HP_BAR_OFFSET_Y;
-      const bx0 = a.x - barW / 2;
-      gHigh.fillStyle(COLORS.hpBack, 0.66);
-      gHigh.fillRoundedRect(bx0 - 2.5, barY - 2.5, barW + 5, HP_BAR_H + 5, 6);
-      const barColor = isPlayer ? COLORS.hpPlayer : COLORS.hpBot;
-      const filled = clamp(a.hp / HP_SEG_HP, 0, segCount);
-      for (let i = 0; i < segCount; i++) {
-        const f = clamp(filled - i, 0, 1);
-        if (f <= 0) break;
-        const w = HP_SEG_W * f;
-        gHigh.fillStyle(barColor, 1);
-        gHigh.fillRoundedRect(bx0 + i * (HP_SEG_W + HP_SEG_GAP), barY, Math.max(2, w), HP_BAR_H, Math.min(3.5, w / 2));
+      const barY = a.y - HP_BAR_OFFSET_Y - (a.boss ? 30 : 0);
+      if (a.boss) {
+        const bw = 150;
+        const bh = 16;
+        const bx = a.x - bw / 2;
+        gHigh.fillStyle(COLORS.hpBack, 0.82);
+        gHigh.fillRoundedRect(bx - 4, barY - 4, bw + 8, bh + 8, 10);
+        const ratio = clamp(a.hp / maxHp, 0, 1);
+        gHigh.fillStyle(0xff5a36, 1);
+        gHigh.fillRoundedRect(bx, barY, Math.max(6, bw * ratio), bh, 8);
+        gHigh.fillStyle(0xffd24a, 0.55);
+        gHigh.fillRoundedRect(bx + 4, barY + 2.5, Math.max(0, bw * ratio - 8), 4, 2);
+        gHigh.lineStyle(2.5, 0xffd23f, 0.95);
+        gHigh.strokeRoundedRect(bx - 4, barY - 4, bw + 8, bh + 8, 10);
+        // Crown above the boss bar.
+        const cy = barY - 16;
+        gHigh.fillStyle(0xffd23f, 1);
+        gHigh.fillTriangle(a.x - 16, cy + 8, a.x - 10, cy - 6, a.x - 3, cy + 4);
+        gHigh.fillTriangle(a.x, cy + 8, a.x, cy - 10, a.x + 8, cy + 4);
+        gHigh.fillTriangle(a.x + 16, cy + 8, a.x + 10, cy - 6, a.x + 3, cy + 4);
+        gHigh.fillRect(a.x - 16, cy + 5, 32, 5);
+      } else {
+        const segCount = Math.max(1, Math.ceil(maxHp / HP_SEG_HP));
+        const barW = segCount * HP_SEG_W + (segCount - 1) * HP_SEG_GAP;
+        const bx0 = a.x - barW / 2;
+        gHigh.fillStyle(COLORS.hpBack, 0.66);
+        gHigh.fillRoundedRect(bx0 - 2.5, barY - 2.5, barW + 5, HP_BAR_H + 5, 6);
+        const barColor = isPlayer ? COLORS.hpPlayer : COLORS.hpBot;
+        const filled = clamp(a.hp / HP_SEG_HP, 0, segCount);
+        for (let i = 0; i < segCount; i++) {
+          const f = clamp(filled - i, 0, 1);
+          if (f <= 0) break;
+          const w = HP_SEG_W * f;
+          gHigh.fillStyle(barColor, 1);
+          gHigh.fillRoundedRect(bx0 + i * (HP_SEG_W + HP_SEG_GAP), barY, Math.max(2, w), HP_BAR_H, Math.min(3.5, w / 2));
+        }
       }
 
       // Rotating gold crown around the leader's head.
@@ -833,38 +951,42 @@ export class WorldRenderer {
         }
       }
 
-      // Name label ("你" in green, bots in white).
+      // Name label ("你" in green, bots in white; updates when a bot becomes / stops being the boss).
       if (label) {
         label.setVisible(true);
-        label.setPosition(a.x, barY - 20);
+        if (label.text !== a.name) label.setText(a.name);
+        label.setPosition(a.x, barY - (a.boss ? 38 : 20));
       }
     }
 
-    // --- Grass bushes (drawn over the archers so standing inside hides them) ---
+    // --- Grass front fringe: swaying blades over the archers' feet -----------
     for (const g of this.state.grass) {
-      gHigh.fillStyle(0x1f6b33, 1);
-      gHigh.fillRoundedRect(g.x - 4, g.y - 4, g.w + 8, g.h + 8, 30);
-      gHigh.fillStyle(0x2f8f46, 1);
-      gHigh.fillRoundedRect(g.x, g.y, g.w, g.h, 26);
-      // Deterministic leafy blobs inside the patch.
-      for (let k = 0; k < 12; k++) {
-        const r1 = Math.abs(Math.sin(g.id * 12.9898 + k * 78.233) * 43758.5453) % 1;
-        const r2 = Math.abs(Math.sin(g.id * 39.346 + k * 11.135) * 24634.6345) % 1;
-        const r3 = Math.abs(Math.sin(g.id * 4.898 + k * 53.21) * 13579.2468) % 1;
-        const lx = g.x + 22 + r1 * (g.w - 44);
-        const ly = g.y + 20 + r2 * (g.h - 40);
-        const lr = 14 + r3 * 16;
-        gHigh.fillStyle(k % 3 === 0 ? 0x3fae58 : k % 3 === 1 ? 0x2f8f46 : 0x56c26b, 0.95);
-        gHigh.fillCircle(lx, ly, lr);
-        gHigh.fillStyle(0x9fe0a8, 0.45);
-        gHigh.fillCircle(lx - lr * 0.3, ly - lr * 0.3, lr * 0.32);
+      const bladeCount = Math.max(8, Math.round(g.w / 16));
+      for (let k = 0; k < bladeCount; k++) {
+        const t = (k + 0.5) / bladeCount;
+        const bx = g.x + 10 + t * (g.w - 20);
+        const edge = Math.min(t, 1 - t) * 2; // 0 at the corners, 1 in the middle
+        const baseY = g.y + g.h - 4 - edge * 10;
+        const len = 18 + edge * 22;
+        const sway = Math.sin(timeMs * 0.0022 + k * 0.8 + g.id * 1.7) * (5 + edge * 3);
+        const tipX = bx + sway;
+        const tipY = baseY - len;
+        const col = k % 3 === 0 ? 0x56c26b : k % 3 === 1 ? 0x3fae58 : 0x2f8f46;
+        gHigh.lineStyle(6, col, 0.95);
+        gHigh.beginPath();
+        gHigh.moveTo(bx, baseY);
+        gHigh.lineTo((bx + tipX) / 2 + sway * 0.3, (baseY + tipY) / 2);
+        gHigh.lineTo(tipX, tipY);
+        gHigh.strokePath();
+        gHigh.fillStyle(col, 0.95);
+        gHigh.fillCircle(tipX, tipY, 4);
       }
-      // A few tall blades poking out along the top edge.
-      gHigh.lineStyle(3, 0x56c26b, 0.9);
-      for (let k = 0; k < 7; k++) {
-        const bx = g.x + 20 + ((k + 0.5) / 7) * (g.w - 40);
-        const swing = Math.sin(timeMs * 0.002 + k + g.id) * 4;
-        gHigh.lineBetween(bx, g.y + 6, bx + swing, g.y - 8 - (k % 2) * 4);
+      // Short blades peeking from the top edge for depth.
+      for (let k = 0; k < 6; k++) {
+        const bx = g.x + 24 + ((k + 0.5) / 6) * (g.w - 48);
+        const sway = Math.sin(timeMs * 0.002 + k * 1.1 + g.id) * 4;
+        gHigh.lineStyle(4, 0x46b862, 0.85);
+        gHigh.lineBetween(bx, g.y + 12, bx + sway, g.y - 2 - (k % 2) * 4);
       }
     }
 
@@ -1362,6 +1484,14 @@ export class WorldRenderer {
     // --- Screen-space red edge vignette: low-HP pulse + hit flash -------------
     const vg = this.vignette;
     vg.clear();
+    if (this.combo >= 2) {
+      const cw = 150;
+      const cx0 = this.comboText.x - cw / 2;
+      vg.fillStyle(0x2a1f14, 0.6);
+      vg.fillRoundedRect(cx0 - 2, 281, cw + 4, 10, 5);
+      vg.fillStyle(0xffd23f, 0.95);
+      vg.fillRoundedRect(cx0, 283, Math.max(2, cw * clamp(this.comboTimer / COMBO_WINDOW, 0, 1)), 6, 3);
+    }
     const me = this.state.archers.find((a) => a.id === this.playerId);
     if (me && me.alive) {
       const edge = 64;

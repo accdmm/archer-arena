@@ -318,12 +318,12 @@ export const UPGRADE_INFO: Record<UpgradeId, UpgradeInfo> = {
   },
 };
 
-export function computeStats(stacks: UpgradeStacks, levelHpBonus: number = 0): ArcherStats {
+export function computeStats(stacks: UpgradeStacks, levelHpBonus: number = 0, bossBonusHp: number = 0): ArcherStats {
   const n = (id: UpgradeId): number => stacks[id] ?? 0;
   const splitStacks = n('split');
   const shieldStacks = n('shield');
   const critStacks = n('crit');
-  const hpBonus = Number.isFinite(levelHpBonus) ? levelHpBonus : 0;
+  const hpBonus = (Number.isFinite(levelHpBonus) ? levelHpBonus : 0) + (Number.isFinite(bossBonusHp) ? bossBonusHp : 0);
   return {
     damage: BASE_DAMAGE + 8 * n('damage'),
     fireInterval: Math.max(MIN_FIRE_INTERVAL, BASE_FIRE_INTERVAL * 0.9 ** n('fireRate')),
@@ -360,12 +360,12 @@ export function applyUpgrade(archer: Archer, id: UpgradeId): void {
     // Weapon cards swap the equipped weapon instead of stacking.
     archer.weapon = weapon;
     archer.stacks[id] = 1;
-    archer.stats = computeStats(archer.stacks, archer.levelHpBonus);
+    archer.stats = computeStats(archer.stacks, archer.levelHpBonus, archer.bossBonusHp);
     return;
   }
   const prev = archer.stacks[id] ?? 0;
   archer.stacks[id] = prev + 1;
-  archer.stats = computeStats(archer.stacks, archer.levelHpBonus);
+  archer.stats = computeStats(archer.stacks, archer.levelHpBonus, archer.bossBonusHp);
   if (id === 'maxHp') {
     archer.hp = Math.min(archer.stats.maxHp, archer.hp + 20);
   }
