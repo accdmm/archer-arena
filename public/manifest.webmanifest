@@ -1,0 +1,12 @@
+{
+  "name": "一二布布大战",
+  "short_name": "一二布布大战",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "start_url": "./",
+  "background_color": "#c2a06c",
+  "theme_color": "#c2a06c",
+  "icons": [
+    { "src": "characters/yier_0.png", "sizes": "160x160", "type": "image/png" }
+  ]
+}

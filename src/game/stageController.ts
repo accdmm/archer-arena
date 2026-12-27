@@ -57,12 +57,54 @@ export function installStage(app: HTMLElement, toast: HTMLElement | null): void 
 /**
  * Tries to make the device actually landscape (so the soft keyboard pops up horizontally too).
  * Android Chrome only allows orientation locking in fullscreen, so we request fullscreen first
- * on touch devices; everything is best-effort and silently ignored when unsupported (e.g. iOS).
+ * on touch devices; resolves true when the orientation lock succeeded. Best-effort only:
+ * unsupported browsers (e.g. iOS Safari) resolve false and nothing changes.
  */
-export function requestLandscapeOrientation(): void {
-  if (!canRotate()) return;
-  const so = screen.orientation as unknown as { lock?: (o: string) => Promise<void> } | undefined;
-  const tryLock = (): void => {
+export function requestLandscapeOrientation(): Promise<boolean> {
+  if (!canRotate()) return Promise.resolve(false);
+  const go = (): Promise<boolean> => {
+    const so = screen.orientation as unknown as { lock?: (o: string) => Promise<void> } | undefined;
+    if (!so || typeof so.lock !== 'function') return Promise.resolve(false);
+    try {
+      return so.lock('landscape').then(
+        () => true,
+        () => false,
+      );
+    } catch {
+      return Promise.resolve(false);
+    }
+  };
+  const doc = document as Document & { fullscreenElement?: Element | null; webkitFullscreenElement?: Element | null };
+  if (doc.fullscreenElement || doc.webkitFullscreenElement) return go();
+  const el = document.documentElement as HTMLElement & {
+    webkitRequestFullscreen?: () => Promise<void> | void;
+  };
+  const req = el.requestFullscreen ?? el.webkitRequestFullscreen;
+  if (!req) return go();
+  try {
+    const res = req.call(el) as Promise<void> | undefined;
+    if (res && typeof res.then === 'function') {
+      return res.then(
+        () => go(),
+        () => go(),
+      );
+    }
+    return new Promise((resolve) => {
+      window.setTimeout(() => {
+        void go().then(resolve);
+      }, 250);
+    });
+  } catch {
+    return go();
+  }
+}
+
+/** Locks landscape again whenever fullscreen changes (some browsers drop the lock on transitions). */
+export function installOrientationRelock(): void {
+  const relock = (): void => {
+    const doc = document as Document & { fullscreenElement?: Element | null };
+    if (!doc.fullscreenElement) return;
+    const so = screen.orientation as unknown as { lock?: (o: string) => Promise<void> } | undefined;
     try {
       const res = so?.lock?.('landscape');
       if (res && typeof res.catch === 'function') res.catch(() => {});
@@ -70,16 +112,6 @@ export function requestLandscapeOrientation(): void {
       // ignore
     }
   };
-  if (so && typeof so.lock === 'function') tryLock();
-  const doc = document as Document & { fullscreenElement?: Element | null };
-  try {
-    if (!doc.fullscreenElement && typeof document.documentElement.requestFullscreen === 'function') {
-      document.documentElement
-        .requestFullscreen()
-        .then(() => tryLock())
-        .catch(() => {});
-    }
-  } catch {
-    // ignore
-  }
+  document.addEventListener('fullscreenchange', relock);
+  document.addEventListener('webkitfullscreenchange', relock);
 }

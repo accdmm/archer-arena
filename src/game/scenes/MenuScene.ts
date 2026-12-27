@@ -16,6 +16,7 @@ import { BLOCK_STYLES, drawBlock } from '../render/blocks';
 import { loadHighScores, loadSnapshot, clearSave } from '../storage';
 import { Button, type ButtonLine } from '../ui/Button';
 import { closeNamePopup, openNamePopup } from '../ui/nameInput';
+import { requestLandscapeOrientation } from '../stageController';
 import { ButtonGroup } from '../ui/ButtonGroup';
 
 const CARD_W = 440;
@@ -87,7 +88,11 @@ export class MenuScene extends Phaser.Scene {
 
   create(): void {
     this.cameras.main.setBackgroundColor('#f2d3a2');
-    this.input.once('pointerdown', unlockAudio);
+    this.input.once('pointerdown', () => {
+      unlockAudio();
+      // First tap on the menu is a good moment to grab landscape fullscreen early.
+      void requestLandscapeOrientation();
+    });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => closeNamePopup());
 
     // Reset animation state (the scene instance is reused on restart).

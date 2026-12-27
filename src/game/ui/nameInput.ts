@@ -68,7 +68,15 @@ export function openNamePopup(onConfirm: (name: string) => void): void {
   // keyboard shows horizontally as well (best effort, requires the card tap as gesture).
   requestLandscapeOrientation();
   // Focus so desktop users can type right away (touch devices open the keyboard).
-  window.setTimeout(() => els.input.focus({ preventScroll: true }), 30);
+  requestLandscapeOrientation().then((locked) => {
+    const popup = document.getElementById('name-popup') as HTMLElement | null;
+    window.setTimeout(
+      () => {
+        if (popup && popup.style.display !== 'none') els.input.focus({ preventScroll: true });
+      },
+      locked ? 400 : 40,
+    );
+  });
 }
 
 export function closeNamePopup(): void {

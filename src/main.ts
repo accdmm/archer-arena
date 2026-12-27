@@ -3,7 +3,7 @@ import './style.css';
 import { GameScene } from './game/scenes/GameScene';
 import { MenuScene } from './game/scenes/MenuScene';
 import { ResultScene } from './game/scenes/ResultScene';
-import { installStage } from './game/stageController';
+import { installOrientationRelock, installStage } from './game/stageController';
 
 // The stage (#app) is transformed with CSS to fit the viewport, rotating 90° on
 // portrait touch devices so the game stays landscape even in webviews that
@@ -11,6 +11,7 @@ import { installStage } from './game/stageController';
 // through the same transform in game/input/domInput.ts.
 const appEl = document.getElementById('app');
 if (appEl) installStage(appEl, document.getElementById('rotate-toast'));
+installOrientationRelock();
 
 // `?renderer=canvas` forces the Canvas renderer (useful on software-GL machines / for tests).
 const forceCanvas = new URLSearchParams(window.location.search).get('renderer') === 'canvas';
