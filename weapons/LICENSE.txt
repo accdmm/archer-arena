@@ -1,0 +1,9 @@
+Weapon sprite credits (all CC0 1.0 Universal, public domain - no attribution required)
+
+frost_staff.png
+  Source: OpenGameArt.org "Magic Staffs - Set 1" by Cethiel (https://opengameart.org/content/magic-staffs-set-1)
+  File: "Magic Staff 2/3.png" (38x170 PNG)
+
+fire_staff.png
+  Source: OpenGameArt.org "Free CC0 Melee Weapon Vector Sprites" by RgsDev (https://opengameart.org/content/free-cc0-melee-weapon-vector-sprites)
+  File: "magic staff 1.png" (114x385 PNG)
