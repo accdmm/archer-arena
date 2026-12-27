@@ -65,3 +65,83 @@ body {
 #rotate-toast.hidden {
   opacity: 0;
 }
+
+/* White themed popup shown in the middle of the stage when a difficulty is chosen. */
+#name-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(26, 18, 6, 0.45);
+  z-index: 8;
+  display: none;
+}
+
+#name-popup {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 620px;
+  transform: translate(-50%, -50%);
+  box-sizing: border-box;
+  padding: 34px 44px 32px;
+  border-radius: 28px;
+  background: #f5f7fa;
+  border: 4px solid #00b4d8;
+  box-shadow: 0 14px 0 rgba(42, 28, 12, 0.28);
+  color: #1c2633;
+  text-align: center;
+  z-index: 9;
+  display: none;
+}
+
+#name-popup h2 {
+  margin: 0 0 6px;
+  font-size: 44px;
+  font-weight: 800;
+  color: #1c2633;
+}
+
+#name-popup p {
+  margin: 0 0 20px;
+  font-size: 22px;
+  color: #5b6b7c;
+}
+
+#name-popup input {
+  width: 100%;
+  box-sizing: border-box;
+  height: 66px;
+  font-size: 32px;
+  text-align: center;
+  border-radius: 16px;
+  border: 3px solid #c4cfdb;
+  background: #ffffff;
+  color: #1c2633;
+  outline: none;
+  padding: 0 16px;
+  font-family: inherit;
+  user-select: text;
+  -webkit-user-select: text;
+  touch-action: auto;
+}
+
+#name-popup input:focus {
+  border-color: #2fb7e8;
+}
+
+#name-popup button {
+  margin-top: 22px;
+  width: 100%;
+  height: 78px;
+  border-radius: 20px;
+  border: 3px solid rgba(255, 255, 255, 0.7);
+  background: #2fb7e8;
+  color: #ffffff;
+  font-size: 34px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+#name-popup button:active {
+  background: #1f92bd;
+}

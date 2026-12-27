@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { createBotState } from '../src/sim/ai';
 import { ARROW_SPEED } from '../src/sim/config';
-import { createMatch, stepMatch } from '../src/sim/match';
+import { chooseUpgrade, createMatch, stepMatch } from '../src/sim/match';
 import type { Archer, Difficulty, MatchState } from '../src/sim/types';
 import { computeStats } from '../src/sim/upgrades';
 import { makeTestArcher, stepN, ZERO } from './helpers';
@@ -10,6 +10,7 @@ function aiState(difficulty: Difficulty = 'normal', seed = 1): MatchState {
   const state = createMatch({ seed, difficulty });
   state.archers = [];
   state.obstacles = [];
+  state.grass = [];
   state.beans = [];
   state.healOrbs = [];
   state.healTimer = 0;
@@ -37,7 +38,7 @@ function addPassiveEnemy(state: MatchState, overrides: Partial<Archer> = {}): Ar
     id: 10 + state.archers.length,
     name: '靶子',
     isBot: false,
-    x: 700,
+    x: 600,
     y: 450,
     fireCooldown: 9999,
     ...overrides,
@@ -63,8 +64,8 @@ describe('bot movement', () => {
 
     expect(state.events.some((e) => e.type === 'shot' && e.archerId === bot.id)).toBe(true);
     const dist = Math.hypot(enemy.x - bot.x, enemy.y - bot.y);
-    expect(dist).toBeGreaterThan(120);
-    expect(dist).toBeLessThan(450);
+    expect(dist).toBeGreaterThan(100);
+    expect(dist).toBeLessThan(260);
   });
 
   test('a low-HP bot flees from the nearest enemy', () => {
@@ -108,11 +109,100 @@ describe('bot movement', () => {
         slow: 0,
         lifesteal: 0,
         isSplit: false,
+        look: 'arrow',
+        boomPhase: 'out',
+        hitIdsBack: [],
+        poison: 0,
+        burn: 0,
+        stun: 0,
+        knockback: 0,
+        crit: 0,
+        chain: 0,
+        throughWall: 0,
+        homing: 0,
       });
       stepN(state, ZERO, 4);
       if (Math.abs(bot.y - 450) > 3) dodged = true;
     }
     expect(dodged).toBe(true);
+  });
+
+  test('bots do not stay stuck in one place during a long match', () => {
+    const state = createMatch({ seed: 21, difficulty: 'normal' });
+    const anchors = new Map<number, { x: number; y: number; stuck: number }>();
+    for (let i = 0; i < 60 * 45; i++) {
+      while (state.status === 'choosing') chooseUpgrade(state, 0);
+      stepMatch(state, ZERO);
+      if (i % 30 !== 0) continue; // sample every 0.5 seconds
+      for (const b of state.archers) {
+        if (!b.isBot) continue;
+        const prev = anchors.get(b.id);
+        if (!prev || !b.alive || b.stunTimer > 0) {
+          anchors.set(b.id, { x: b.x, y: b.y, stuck: 0 });
+          continue;
+        }
+        const moved = Math.hypot(b.x - prev.x, b.y - prev.y);
+        const stuck = moved < 3 ? prev.stuck + 1 : 0;
+        anchors.set(b.id, { x: b.x, y: b.y, stuck });
+        expect(stuck, `${b.name} stuck at (${b.x.toFixed(0)},${b.y.toFixed(0)}) t=${state.time.toFixed(1)}`).toBeLessThan(6);
+      }
+    }
+  });
+
+  test('a bot wedged in a corner between the arena wall and an obstacle frees itself', () => {
+    const state = aiState('normal', 3);
+    state.obstacles.push({ x: 60, y: 430, w: 340, h: 170 });
+    const bot = addBot(state, { x: 40, y: 450 });
+    state.beans.push({ id: 1, x: 200, y: 700, value: 10 });
+    stepN(state, ZERO, 120);
+    // Down the 60-wide gap beside the obstacle and around it, instead of pushing into the wall.
+    expect(bot.y).toBeGreaterThan(560);
+  });
+
+  test('bots dash-dodge more often on higher difficulty and with a longer cooldown than the player', () => {
+    const dashes = (difficulty: Difficulty): number => {
+      let count = 0;
+      for (let seed = 1; seed <= 40; seed++) {
+        const state = aiState(difficulty, seed);
+        const bot = addBot(state);
+        state.arrows.push({
+          id: 77,
+          ownerId: 99,
+          x: 600,
+          y: 455,
+          vx: -ARROW_SPEED,
+          vy: 0,
+          damage: 10,
+          pierce: 0,
+          ricochet: 0,
+          rangeLeft: 520,
+          hitIds: [],
+          explosive: 0,
+          split: 0,
+          slow: 0,
+          lifesteal: 0,
+          isSplit: false,
+          look: 'arrow',
+          boomPhase: 'out',
+          hitIdsBack: [],
+          poison: 0,
+          burn: 0,
+          stun: 0,
+          knockback: 0,
+          crit: 0,
+          chain: 0,
+          throughWall: 0,
+          homing: 0,
+        });
+        stepN(state, ZERO, 4);
+        if (bot.dashCooldown > 0) count++;
+      }
+      return count;
+    };
+    const easy = dashes('easy');
+    const hard = dashes('hard');
+    expect(hard).toBeGreaterThan(0);
+    expect(hard).toBeGreaterThan(easy);
   });
 
   test('a dodging bot escapes the arrow unharmed', () => {
@@ -137,6 +227,17 @@ describe('bot movement', () => {
         slow: 0,
         lifesteal: 0,
         isSplit: false,
+        look: 'arrow',
+        boomPhase: 'out',
+        hitIdsBack: [],
+        poison: 0,
+        burn: 0,
+        stun: 0,
+        knockback: 0,
+        crit: 0,
+        chain: 0,
+        throughWall: 0,
+        homing: 0,
       });
       stepN(state, ZERO, 25);
       if (bot.hp === 100 && Math.abs(bot.y - 450) > 20) escaped = true;
@@ -155,7 +256,7 @@ describe('bot perception', () => {
       const out: number[] = [];
       for (const e of state.events) {
         if (e.type !== 'shot' || e.archerId !== bot.id) continue;
-        const exact = Math.atan2(450 - e.y, 700 - e.x);
+        const exact = Math.atan2(450 - e.y, 600 - e.x);
         let diff = e.angle - exact;
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;

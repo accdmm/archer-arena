@@ -6,15 +6,15 @@ import {
   BASE_HP,
   BASE_SPEED,
   BEAN_MAX,
+  BOT_NAMES,
   HEAL_INITIAL,
   INITIAL_SPAWN_MIN_DIST,
   INITIAL_SPAWN_PROTECTION,
-  MATCH_DURATION,
   OBSTACLE_COUNT,
 } from '../src/sim/config';
 import { SPECIES_IDS, VARIANT_COUNTS } from '../src/sim/cosmetics';
 import { circleRectOverlap } from '../src/sim/geometry';
-import { createMatch, stepMatch } from '../src/sim/match';
+import { chooseUpgrade, createMatch, endMatch, stepMatch } from '../src/sim/match';
 import type { MatchState } from '../src/sim/types';
 import { soloState, stepN, ZERO } from './helpers';
 
@@ -32,7 +32,6 @@ describe('createMatch', () => {
     const state = createMatch({ seed: 1, difficulty: 'normal' });
     expect(state.status).toBe('playing');
     expect(state.time).toBe(0);
-    expect(state.duration).toBe(MATCH_DURATION);
     expect(state.archers).toHaveLength(ARCHER_COUNT);
 
     const [player, ...bots] = state.archers;
@@ -40,7 +39,12 @@ describe('createMatch', () => {
     expect(player.name).toBe('你');
     expect(player.id).toBe(0);
     expect(bots.every((b) => b.isBot)).toBe(true);
-    expect(bots.map((b) => b.name)).toEqual(['AI 1', 'AI 2', 'AI 3', 'AI 4', 'AI 5', 'AI 6', 'AI 7']);
+    const names = bots.map((b) => b.name);
+    expect(new Set(names).size).toBe(7);
+    for (const n of names) {
+      expect(n).not.toMatch(/^AI /);
+      expect(BOT_NAMES).toContain(n);
+    }
 
     for (const a of state.archers) {
       expect(a.hp).toBe(BASE_HP);
@@ -132,16 +136,34 @@ describe('stepMatch: time and match flow', () => {
     expect(state.time).toBeCloseTo(1 / 60);
   });
 
-  test('ends when time reaches the match duration, once', () => {
+  test('endless: time keeps counting past the old 3-minute mark and the match never ends by itself', () => {
     const state = soloState();
-    state.time = MATCH_DURATION - 0.01;
-    stepMatch(state, ZERO, 1 / 60);
-    expect(state.status).toBe('ended');
-    expect(state.time).toBe(MATCH_DURATION);
-    expect(state.events.filter((e) => e.type === 'matchEnded')).toHaveLength(1);
+    let steps = 0;
+    while (steps < 60 * 200) {
+      // Timed bonus choices pause the match ('choosing'); resolve them and keep going.
+      if (state.status === 'choosing') {
+        chooseUpgrade(state, 0);
+        continue;
+      }
+      stepMatch(state, ZERO);
+      steps++;
+    }
+    while (state.status === 'choosing') chooseUpgrade(state, 0);
+    expect(state.status).toBe('playing');
+    expect(state.time).toBeCloseTo(200, 5);
+    expect(state.events.some((e) => e.type === 'matchEnded')).toBe(false);
+  });
 
+  test('endMatch ends the match once and emits matchEnded; stepping afterwards does nothing', () => {
+    const state = soloState();
+    stepN(state, ZERO, 10);
+    endMatch(state);
+    expect(state.status).toBe('ended');
+    expect(state.events.filter((e) => e.type === 'matchEnded')).toHaveLength(1);
+    const t = state.time;
     stepMatch(state, ZERO, 1 / 60);
-    expect(state.time).toBe(MATCH_DURATION);
+    endMatch(state);
+    expect(state.time).toBe(t);
     expect(state.events.filter((e) => e.type === 'matchEnded')).toHaveLength(1);
   });
 

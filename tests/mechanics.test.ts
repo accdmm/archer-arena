@@ -40,6 +40,17 @@ function addArrow(state: MatchState, o: Partial<Arrow> = {}): Arrow {
     slow: 0,
     lifesteal: 0,
     isSplit: false,
+    look: 'arrow',
+    boomPhase: 'out',
+    hitIdsBack: [],
+    poison: 0,
+    burn: 0,
+    stun: 0,
+    knockback: 0,
+    crit: 0,
+    chain: 0,
+    throughWall: 0,
+    homing: 0,
     ...o,
   };
   state.arrows.push(arrow);
@@ -205,9 +216,9 @@ describe('kill heal', () => {
 
     expect(target.alive).toBe(false);
     expect(player.hp).toBe(75);
-    expect(state.events.some((e) => e.type === 'heal' && e.archerId === 0 && e.amount === 25)).toBe(
-      true,
-    );
+    expect(
+      state.events.some((e) => e.type === 'heal' && e.archerId === 0 && e.amount === 25),
+    ).toBe(true);
 
     const state2 = soloState();
     const killer = state2.archers[0];

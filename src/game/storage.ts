@@ -1,9 +1,12 @@
 import type { Difficulty } from '../sim/types';
+import type { MatchSnapshot } from '../sim/save';
+import { isMatchSnapshot } from '../sim/save';
 
-export type StorageLike = Pick<Storage, 'getItem' | 'setItem'>;
+export type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 const SCORES_KEY = 'archer-arena.highscores.v1';
 const MUTED_KEY = 'archer-arena.muted.v1';
+const SAVE_KEY = 'archer-arena.save.v1';
 const DIFFICULTIES: readonly Difficulty[] = ['easy', 'normal', 'hard'];
 
 export function defaultStorage(): StorageLike | null {
@@ -73,6 +76,39 @@ export function saveMuted(muted: boolean, storage: StorageLike | null = defaultS
   if (!storage) return;
   try {
     storage.setItem(MUTED_KEY, muted ? '1' : '0');
+  } catch {
+    // Ignore blocked storage.
+  }
+}
+
+// ---- Continue save ---------------------------------------------------------
+
+export function saveSnapshot(snapshot: MatchSnapshot, storage: StorageLike | null = defaultStorage()): void {
+  if (!storage) return;
+  try {
+    storage.setItem(SAVE_KEY, JSON.stringify(snapshot));
+  } catch {
+    // Storage full / blocked: the in-memory game keeps working.
+  }
+}
+
+export function loadSnapshot(storage: StorageLike | null = defaultStorage()): MatchSnapshot | null {
+  if (!storage) return null;
+  try {
+    const raw = storage.getItem(SAVE_KEY);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    if (!isMatchSnapshot(parsed)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function clearSave(storage: StorageLike | null = defaultStorage()): void {
+  if (!storage) return;
+  try {
+    storage.removeItem(SAVE_KEY);
   } catch {
     // Ignore blocked storage.
   }

@@ -15,6 +15,9 @@ function memoryStorage(): StorageLike & { data: Map<string, string> } {
     setItem: (key: string, value: string) => {
       data.set(key, value);
     },
+    removeItem: (key: string) => {
+      data.delete(key);
+    },
   };
 }
 

@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { getRanking } from '../../sim/match';
+import { clearSave } from '../storage';
 import type { Difficulty, MatchState } from '../../sim/types';
 import { DIFFICULTY_LABEL } from '../labels';
 import { COLORS, UI } from '../palette';
@@ -206,6 +207,10 @@ export class ResultScene extends Phaser.Scene {
       data.isNewRecord ? UI.inkGold : UI.inkDim,
       data.isNewRecord,
     );
+    const totalSecs = Math.floor(data.state.time);
+    const mm = String(Math.floor(totalSecs / 60)).padStart(2, '0');
+    const ss = String(totalSecs % 60).padStart(2, '0');
+    sideText(`用时 ${mm}:${ss} · 击杀 ${player?.kills ?? 0}`, 524, 24, UI.inkDim);
 
     const group = new ButtonGroup(this);
     const btnW = 340;
@@ -223,7 +228,11 @@ export class ResultScene extends Phaser.Scene {
       variant: 'primary',
       depth: 6,
       lines: label('再来一局', UI.text),
-      onClick: () => this.scene.start('Game', { difficulty: data.difficulty }),
+      onClick: () => {
+        clearSave();
+        const name = data.state.archers.find((a) => !a.isBot)?.name;
+        this.scene.start('Game', { difficulty: data.difficulty, playerName: name });
+      },
     });
     const toTitle = new Button(this, {
       x: btnX,

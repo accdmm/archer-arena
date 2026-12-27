@@ -26,6 +26,7 @@ export function makeTestArcher(overrides: Partial<Archer> = {}): Archer {
     kills: 0,
     stacks,
     stats: computeStats(stacks),
+    weapon: 'bow',
     alive: true,
     respawnTimer: 0,
     protection: 0,
@@ -38,7 +39,35 @@ export function makeTestArcher(overrides: Partial<Archer> = {}): Archer {
     slowRatio: 0,
     shield: 0,
     shieldTimer: 0,
+    poisonStacks: 0,
+    poisonTimer: 0,
+    poisonBy: -1,
+    burnStacks: 0,
+    burnTimer: 0,
+    burnBy: -1,
+    stunTimer: 0,
+    levelHpBonus: 0,
     look: defaultLook('yier'),
+    dashCooldown: 0,
+    dashTimer: 0,
+    dashInvuln: 0,
+    dashX: 0,
+    dashY: 0,
+    killStreak: 0,
+    lastKillTime: -999,
+    streakCooldown: 0,
+    knockVx: 0,
+    knockVy: 0,
+    charging: false,
+    chargeTime: 0,
+    chargeCooldown: 0,
+    meleeTimer: 0,
+    meleeCooldown: 0,
+    meleeAngle: 0,
+    meleeHitIds: [],
+    respawnChoiceTimer: 0,
+    hidden: false,
+    revealTimer: 0,
     ...overrides,
   };
 }
@@ -49,8 +78,11 @@ export function soloState(): MatchState {
   state.archers.length = 1;
   state.archers[0] = makeTestArcher({ x: 800, y: 450 });
   state.obstacles.length = 0;
+  state.grass = [];
   state.beans.length = 0;
   state.healOrbs.length = 0;
+  state.arrows.length = 0;
+  state.spikes.length = 0;
   state.healTimer = 0;
   return state;
 }

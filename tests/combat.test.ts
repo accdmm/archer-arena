@@ -40,6 +40,17 @@ function addArrow(state: MatchState, o: Partial<Arrow> = {}): Arrow {
     slow: 0,
     lifesteal: 0,
     isSplit: false,
+    look: 'arrow',
+    boomPhase: 'out',
+    hitIdsBack: [],
+    poison: 0,
+    burn: 0,
+    stun: 0,
+    knockback: 0,
+    crit: 0,
+    chain: 0,
+    throughWall: 0,
+    homing: 0,
     ...o,
   };
   state.arrows.push(arrow);
@@ -60,9 +71,17 @@ describe('auto-aim and shooting', () => {
     expect(arrow.vy).toBeCloseTo(0);
   });
 
+  test('auto-aim leads a moving target so the shot lands', () => {
+    const state = soloState();
+    const target = addTarget(state, { x: 1000, y: 450, intentY: 1 });
+    // The target runs straight down at full speed; without lead the arrow would pass behind it.
+    stepN(state, ZERO, 45);
+    expect(target.hp).toBeLessThan(100);
+  });
+
   test('no enemy in range means no shots', () => {
     const state = soloState();
-    addTarget(state, { x: 800 + 530 });
+    addTarget(state, { x: 800 + 250 });
     stepN(state, ZERO, 60);
     expect(state.archers[0].targetId).toBeNull();
     expect(state.arrows).toHaveLength(0);
@@ -94,13 +113,13 @@ describe('auto-aim and shooting', () => {
     expect(state.archers[0].targetId).toBe(target.id);
   });
 
-  test('fires every fireInterval seconds (0.7s)', () => {
+  test('fires every fireInterval seconds (1.0s)', () => {
     const state = soloState();
-    addTarget(state, { x: 800 + 500 });
+    addTarget(state, { x: 800 + 200 });
     stepMatch(state, ZERO); // tick 1: first shot
-    stepN(state, ZERO, 41); // ticks 2..42: still cooling down
+    stepN(state, ZERO, 59); // ticks 2..60: still cooling down
     expect(state.events.filter((e) => e.type === 'shot' && e.archerId === 0)).toHaveLength(1);
-    stepMatch(state, ZERO); // tick 43: 0.7s later
+    stepMatch(state, ZERO); // tick 61: 1.0s later
     expect(state.events.filter((e) => e.type === 'shot' && e.archerId === 0)).toHaveLength(2);
   });
 

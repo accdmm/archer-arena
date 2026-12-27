@@ -75,6 +75,9 @@ export interface ButtonOptions {
   depth?: number;
   /** Top padding reserved for custom content (icon badge); text lines centre in the remaining area. */
   contentTop?: number;
+  /** Left/right padding reserved for custom content (icon badge); text centres in what remains. */
+  contentLeft?: number;
+  contentRight?: number;
   /** Border colour; defaults to the variant's stroke. */
   accent?: number;
   /** Draws custom content in local coordinates (0..w, 0..h) on top of the background. */
@@ -91,7 +94,12 @@ export class Button {
   readonly y: number;
   readonly w: number;
   readonly h: number;
-  readonly onClick: () => void;
+  private clickHandler: () => void;
+
+  /** Click handler (rebindable via setOnClick). */
+  get onClick(): () => void {
+    return this.clickHandler;
+  }
 
   visible = true;
 
@@ -101,6 +109,8 @@ export class Button {
   private readonly radius: number;
   private readonly depthValue: number;
   private readonly contentTop: number;
+  private readonly contentLeft: number;
+  private readonly contentRight: number;
   private readonly accent: number | undefined;
   private readonly renderContent: ButtonOptions['render'];
   private texts: Phaser.GameObjects.Text[] = [];
@@ -113,11 +123,13 @@ export class Button {
     this.y = opts.y;
     this.w = opts.w;
     this.h = opts.h;
-    this.onClick = opts.onClick;
+    this.clickHandler = opts.onClick;
     this.style = STYLES[opts.variant ?? 'light'];
     this.radius = opts.radius ?? 22;
     this.depthValue = opts.depth ?? 0;
     this.contentTop = opts.contentTop ?? 0;
+    this.contentLeft = opts.contentLeft ?? 0;
+    this.contentRight = opts.contentRight ?? 0;
     this.accent = opts.accent;
     this.renderContent = opts.render;
     this.bg = scene.add.graphics({ x: this.x, y: this.y });
@@ -137,7 +149,8 @@ export class Button {
     const areaH = this.h - this.contentTop;
     let y = this.y + this.contentTop + (areaH - total) / 2;
     lines.forEach((line, i) => {
-      const t = this.scene.add.text(this.x + this.w / 2, y + heights[i] / 2, line.text, {
+      const textX = this.x + this.contentLeft + (this.w - this.contentLeft - this.contentRight) / 2;
+      const t = this.scene.add.text(textX, y + heights[i] / 2, line.text, {
         fontFamily: UI.font,
         fontSize: `${line.fontSize}px`,
         fontStyle: line.bold ? 'bold' : 'normal',
@@ -161,6 +174,11 @@ export class Button {
       this.pressed = false;
     }
     this.draw();
+  }
+
+  /** Rebinds the click handler. */
+  setOnClick(handler: () => void): void {
+    this.clickHandler = handler;
   }
 
   contains(px: number, py: number): boolean {

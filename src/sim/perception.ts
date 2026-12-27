@@ -20,7 +20,7 @@ export function findTarget(state: MatchState, a: Archer): Archer | null {
   let best: Archer | null = null;
   let bestD = Infinity;
   for (const b of state.archers) {
-    if (b === a || !b.alive || b.protection > 0) continue;
+    if (b === a || !b.alive || b.protection > 0 || b.hidden) continue;
     const d = Math.hypot(b.x - a.x, b.y - a.y);
     if (d > AIM_RANGE || d >= bestD) continue;
     if (!hasLineOfSight(state, a.x, a.y, b.x, b.y)) continue;
@@ -35,7 +35,7 @@ export function isValidTarget(
   a: Archer,
   t: Archer | null,
 ): t is Archer {
-  if (!t || t === a || !t.alive || t.protection > 0) return false;
+  if (!t || t === a || !t.alive || t.protection > 0 || t.hidden) return false;
   if (Math.hypot(t.x - a.x, t.y - a.y) > AIM_RANGE) return false;
   return hasLineOfSight(state, a.x, a.y, t.x, t.y);
 }

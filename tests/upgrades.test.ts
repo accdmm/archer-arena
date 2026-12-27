@@ -7,6 +7,8 @@ import {
   computeStats,
   drawUpgradeChoices,
   isRareUpgrade,
+  isWeaponUpgrade,
+  weaponOfUpgrade,
 } from '../src/sim/upgrades';
 import { makeTestArcher } from './helpers';
 
@@ -14,7 +16,7 @@ describe('computeStats', () => {
   test('base stats with no upgrades', () => {
     expect(computeStats({})).toEqual({
       damage: 25,
-      fireInterval: 0.7,
+      fireInterval: 1.0,
       arrowCount: 1,
       pierce: 0,
       ricochet: 0,
@@ -27,6 +29,18 @@ describe('computeStats', () => {
       lifesteal: 0,
       shieldMax: 0,
       killHeal: 0,
+      poison: 0,
+      burn: 0,
+      stun: 0,
+      knockback: 0,
+      crit: 0,
+      magnet: 0,
+      armor: 0,
+      chain: 0,
+      throughWall: 0,
+      backShot: 0,
+      sideShot: 0,
+      homing: 0,
     });
   });
 
@@ -35,7 +49,7 @@ describe('computeStats', () => {
   });
 
   test('fireRate: -10% per stack, multiplicative, floored at 0.22s', () => {
-    expect(computeStats({ fireRate: 3 }).fireInterval).toBeCloseTo(0.7 * 0.9 ** 3);
+    expect(computeStats({ fireRate: 3 }).fireInterval).toBeCloseTo(1.0 * 0.9 ** 3);
     expect(computeStats({ fireRate: 50 }).fireInterval).toBe(0.22);
   });
 
@@ -88,16 +102,71 @@ describe('computeStats', () => {
   test('killHeal: 25 per stack', () => {
     expect(computeStats({ killHeal: 2 }).killHeal).toBe(50);
   });
+
+  test('poison and burn: 1 stack added per hit per stack', () => {
+    expect(computeStats({ poison: 2 }).poison).toBe(2);
+    expect(computeStats({ burn: 1 }).burn).toBe(1);
+  });
+
+  test('stun: 0.4s per stack, capped at 0.9s; knockback: 30 per stack', () => {
+    expect(computeStats({ stun: 1 }).stun).toBeCloseTo(0.4);
+    expect(computeStats({ stun: 2 }).stun).toBeCloseTo(0.8);
+    expect(computeStats({ stun: 5 }).stun).toBeCloseTo(0.9);
+    expect(computeStats({ knockback: 2 }).knockback).toBe(60);
+  });
 });
 
 describe('upgrade pool and rarity', () => {
-  test('8 common stat upgrades and 6 rare mechanic upgrades', () => {
-    expect(UPGRADE_IDS).toHaveLength(14);
+  test('8 common stat upgrades and 32 rare mechanic / status / weapon upgrades', () => {
+    expect(UPGRADE_IDS).toHaveLength(40);
     const rare = UPGRADE_IDS.filter((id) => isRareUpgrade(id));
-    expect(rare).toEqual(['explosive', 'split', 'slow', 'lifesteal', 'shield', 'killHeal']);
+    expect(rare).toEqual([
+      'explosive',
+      'split',
+      'slow',
+      'lifesteal',
+      'shield',
+      'killHeal',
+      'poison',
+      'burn',
+      'stun',
+      'knockback',
+      'wBow',
+      'wShotgun',
+      'wFireball',
+      'wBoomerang',
+      'wSpike',
+      'wLightning',
+      'crit',
+      'magnet',
+      'armor',
+      'chain',
+      'wFrost',
+      'wLaser',
+      'wDart',
+      'wJavelin',
+      'wBlowdart',
+      'wMissile',
+      'wElectro',
+      'wBomb',
+      'wallPierce',
+      'backShot',
+      'sideShot',
+      'homing',
+    ]);
     for (const id of UPGRADE_IDS) {
       expect(UPGRADE_RARITY[id]).toBe(rare.includes(id) ? 'rare' : 'common');
     }
+  });
+
+  test('weapon cards map to their weapons', () => {
+    const weapons = ['wBow', 'wShotgun', 'wFireball', 'wBoomerang', 'wSpike', 'wLightning', 'wFrost', 'wLaser', 'wDart', 'wJavelin', 'wBlowdart', 'wMissile', 'wElectro', 'wBomb'] as const;
+    for (const id of weapons) expect(isWeaponUpgrade(id)).toBe(true);
+    expect(isWeaponUpgrade('damage')).toBe(false);
+    expect(isWeaponUpgrade('slow')).toBe(false);
+    expect(weaponOfUpgrade('wSpike')).toBe('spike');
+    expect(weaponOfUpgrade('wBow')).toBe('bow');
+    expect(weaponOfUpgrade('poison')).toBeNull();
   });
 });
 
@@ -127,7 +196,7 @@ describe('drawUpgradeChoices', () => {
     }
   });
 
-  test('rare cards make up about a third of the pool draws', () => {
+  test('rare cards make up the majority of the weighted pool draws', () => {
     const rng = mulberry32(123);
     let total = 0;
     let rare = 0;
@@ -137,8 +206,40 @@ describe('drawUpgradeChoices', () => {
         if (isRareUpgrade(c)) rare++;
       }
     }
-    expect(rare / total).toBeGreaterThan(0.27);
-    expect(rare / total).toBeLessThan(0.4);
+    expect(rare / total).toBeGreaterThan(0.66);
+    expect(rare / total).toBeLessThan(0.8);
+  });
+
+  test('the currently equipped weapon card is never offered', () => {
+    const rng = mulberry32(55);
+    for (let i = 0; i < 300; i++) {
+      const bow = drawUpgradeChoices(rng, {}, 'bow');
+      expect(bow).not.toContain('wBow');
+      const spike = drawUpgradeChoices(rng, { wSpike: 1 }, 'spike');
+      expect(spike).not.toContain('wSpike');
+      expect(new Set(spike).size).toBe(3);
+    }
+  });
+
+  test('weapon cards are never picked as the owned-first slot', () => {
+    const rng = mulberry32(77);
+    for (let i = 0; i < 200; i++) {
+      const cards = drawUpgradeChoices(rng, { damage: 1, wSpike: 1, wShotgun: 1 }, 'spike');
+      expect(cards[0]).toBe('damage');
+      const onlyWeapons = drawUpgradeChoices(rng, { wSpike: 1, wShotgun: 1 }, 'spike');
+      expect(new Set(onlyWeapons).size).toBe(3);
+      expect(onlyWeapons).not.toContain('wSpike');
+    }
+  });
+
+  test('other weapon cards can show up again after switching away', () => {
+    const rng = mulberry32(31);
+    const seen = new Set<string>();
+    for (let i = 0; i < 400; i++) {
+      for (const c of drawUpgradeChoices(rng, {}, 'spike')) seen.add(c);
+    }
+    expect(seen.has('wBow')).toBe(true);
+    expect(seen.has('wSpike')).toBe(false);
   });
 });
 
@@ -167,5 +268,20 @@ describe('applyUpgrade', () => {
     applyUpgrade(archer, 'shield');
     expect(archer.stats.shieldMax).toBe(3);
     expect(archer.shield).toBe(1);
+  });
+
+  test('a weapon card swaps the weapon without stacking or changing other stats', () => {
+    const archer = makeTestArcher();
+    applyUpgrade(archer, 'wSpike');
+    expect(archer.weapon).toBe('spike');
+    expect(archer.stacks.wSpike).toBe(1);
+    expect(archer.stats).toEqual(computeStats(archer.stacks));
+    applyUpgrade(archer, 'wSpike');
+    expect(archer.stacks.wSpike).toBe(1);
+    applyUpgrade(archer, 'wBoomerang');
+    expect(archer.weapon).toBe('boomerang');
+    applyUpgrade(archer, 'wBow');
+    expect(archer.weapon).toBe('bow');
+    expect(archer.stats.damage).toBe(25);
   });
 });

@@ -59,9 +59,12 @@ describe('gainExp and leveling', () => {
     expect(picked).toHaveLength(1);
     expect(picked[0][1]).toBe(1);
     expect(UPGRADE_IDS).toContain(picked[0][0]);
+    // Level-up also grants +1 max HP.
+    expect(bot.stats.maxHp).toBe(computeStats(bot.stacks, bot.levelHpBonus).maxHp);
+    expect(bot.levelHpBonus).toBe(20);
     expect(state.status).toBe('playing');
     expect(state.upgradeQueue).toHaveLength(0);
-    expect(bot.stats).toEqual(computeStats(bot.stacks));
+    expect(bot.stats).toEqual(computeStats(bot.stacks, bot.levelHpBonus));
   });
 
   test('the player level-up pauses the game and offers 3 distinct cards', () => {
@@ -108,7 +111,7 @@ describe('chooseUpgrade', () => {
     const card = state.upgradeQueue[0][1];
     chooseUpgrade(state, 1);
     expect(p.stacks[card]).toBe(1);
-    expect(p.stats).toEqual(computeStats(p.stacks));
+    expect(p.stats).toEqual(computeStats(p.stacks, p.levelHpBonus));
     expect(state.status).toBe('playing');
     expect(state.upgradeQueue).toHaveLength(0);
     expect(state.events.some((e) => e.type === 'upgradeChosen' && e.upgrade === card)).toBe(true);
@@ -174,6 +177,42 @@ describe('exp beans', () => {
     }
     stepN(state, ZERO, 200);
     expect(state.beans).toHaveLength(BEAN_MAX);
+  });
+});
+
+describe('level-up full heal', () => {
+  test('leveling up grants +20 max HP (one HP-bar segment) and refills the HP bar with a heal event', () => {
+    const state = soloState();
+    const p = state.archers[0];
+    p.hp = 40;
+    gainExp(state, p, 50);
+    expect(p.level).toBe(2);
+    // +20 max HP from the level-up (level bonus, not the maxHp card).
+    expect(p.stats.maxHp).toBe(120);
+    expect(p.levelHpBonus).toBe(20);
+    expect(p.hp).toBe(120);
+    expect(state.events.some((e) => e.type === 'heal' && e.archerId === 0 && e.amount === 80)).toBe(
+      true,
+    );
+  });
+
+  test('a level-up at full HP adds one segment worth of max HP and heals 20', () => {
+    const state = soloState();
+    const p = state.archers[0];
+    gainExp(state, p, 50);
+    expect(p.stats.maxHp).toBe(120);
+    expect(p.hp).toBe(120);
+    expect(state.events.some((e) => e.type === 'heal' && e.archerId === 0 && e.amount === 20)).toBe(
+      true,
+    );
+  });
+
+  test('bots are refilled on level up too', () => {
+    const state = soloState();
+    const bot = addBot(state, { hp: 30 });
+    gainExp(state, bot, 50);
+    expect(bot.level).toBe(2);
+    expect(bot.hp).toBe(bot.stats.maxHp);
   });
 });
 

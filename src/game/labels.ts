@@ -1,4 +1,21 @@
-import type { Difficulty } from '../sim/types';
+import type { Difficulty, WeaponId } from '../sim/types';
+
+export const WEAPON_LABEL: Record<WeaponId, string> = {
+  bow: '长弓',
+  shotgun: '散弹',
+  fireball: '火球',
+  boomerang: '回旋镖',
+  spike: '地刺',
+  lightning: '雷电',
+  frost: '冰霜法杖',
+  laser: '激光',
+  dart: '飞镖',
+  javelin: '标枪',
+  blowdart: '吹箭',
+  missile: '导弹箭',
+  electro: '电磁球',
+  bomb: '炸弹',
+};
 
 export const DIFFICULTY_LABEL: Record<Difficulty, string> = {
   easy: '简单',
